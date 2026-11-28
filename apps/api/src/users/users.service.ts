@@ -4,7 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { ManagedUser, UpdateUserInput } from '@po/contracts';
+import { hash } from 'bcrypt';
+import type { CreateUserInput, ManagedUser, UpdateUserInput } from '@po/contracts';
 import { PinoLogger } from 'nestjs-pino';
 import { DatabaseService } from '../database/database.service.js';
 import { safeUser } from '../auth/auth.service.js';
@@ -60,6 +61,46 @@ export class UsersService {
       { isolationLevel: 'RepeatableRead' },
     );
     return { items: users.map(serialize), total, page: query.page, perPage: query.perPage };
+  }
+
+  async create(actorId: string, input: CreateUserInput) {
+    const passwordHash = await hash(input.initialPassword, 12);
+    let created: UserRecord;
+    try {
+      created = await this.db.client.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM users WHERE id = ${actorId}::uuid FOR UPDATE`;
+        const actor = await tx.user.findUnique({ where: { id: actorId }, select: userSelect });
+        if (!actor || actor.status !== 'ACTIVE' || !actor.roles.includes('ADMIN'))
+          throw new ForbiddenException('An active Admin role is required.');
+        return tx.user.create({
+          data: {
+            username: input.username,
+            displayName: input.displayName,
+            passwordHash,
+            roles: [...input.roles].sort(),
+          },
+          select: userSelect,
+        });
+      });
+    } catch (error) {
+      if (
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException({
+          message: 'That username is already in use.',
+          fields: { username: 'Choose another username.' },
+        });
+      }
+      throw error;
+    }
+    this.logger.info(
+      { actorId, targetId: created.id, roles: created.roles },
+      'User account created',
+    );
+    return serialize(created);
   }
 
   async update(actorId: string, targetId: string, input: UpdateUserInput) {

@@ -1,17 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  createUserInputSchema,
   managedUserSchema,
   roleSchema,
   usersListResponseSchema,
   updateUserInputSchema,
+  type CreateUserInput,
   type ManagedUser,
   type Role,
 } from '@po/contracts';
-import { Check, LockKeyhole, RefreshCw, Save, Search, UsersRound } from 'lucide-react';
-import { apiRequest, ApiError, errorMessage } from '../../lib/http.js';
+import { Check, LockKeyhole, RefreshCw, Save, Search, UserPlus } from 'lucide-react';
+import { apiRequest, ApiError } from '../../lib/http.js';
 import { useAuth } from '../auth/auth-context.js';
-import { WorkspaceTabs } from '../purchase-orders/workspace-tabs.js';
+import { backendSuccessMessage, failureToastMessages, useToast } from '../../components/toast.js';
+
+const emptyCreateUser: CreateUserInput = {
+  username: '',
+  displayName: '',
+  initialPassword: '',
+  roles: ['CREATOR'],
+};
 
 function UserRow({
   user,
@@ -24,11 +33,11 @@ function UserRow({
   onSaved: () => void;
   onDirty: (id: string, dirty: boolean) => void;
 }) {
+  const toast = useToast();
   const [base, setBase] = useState(user);
   const [roles, setRoles] = useState<Role[]>(user.roles);
   const [status, setStatus] = useState(user.status);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const dirty =
     roles.slice().sort().join(',') !== base.roles.slice().sort().join(',') ||
@@ -52,25 +61,32 @@ function UserRow({
     setBase(user);
     setRoles(user.roles);
     setStatus(user.status);
-    setError(null);
     setSaved(false);
   }
   async function save() {
     const input = updateUserInputSchema.parse({ roles, status, expectedVersion: base.version });
     setPending(true);
-    setError(null);
     setSaved(false);
     try {
-      const updated = managedUserSchema.parse(
-        await apiRequest(`/api/users/${user.id}`, { method: 'PATCH', body: JSON.stringify(input) }),
-      );
+      const response = await apiRequest(`/api/users/${user.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      });
+      const updated = managedUserSchema.parse(response);
+      if (
+        updated.id !== user.id ||
+        updated.status !== input.status ||
+        updated.roles.slice().sort().join(',') !== input.roles.slice().sort().join(',')
+      )
+        throw new Error('The server did not confirm the requested user changes.');
       setBase(updated);
       setRoles(updated.roles);
       setStatus(updated.status);
       setSaved(true);
+      toast.show(backendSuccessMessage(response, `Updated ${updated.username}.`), 'success');
       onSaved();
     } catch (failure) {
-      setError(errorMessage(failure));
+      toast.showMany(failureToastMessages(failure), 'error');
       if (failure instanceof ApiError && failure.status === 409) onSaved();
     } finally {
       setPending(false);
@@ -87,11 +103,11 @@ function UserRow({
     <tr className={own ? 'own-row' : undefined}>
       <th scope="row">
         <span className="user-display">{user.displayName}</span>
-        <span className="username">
-          {user.username}
-          {own && <span className="you-label"> / YOU</span>}
-        </span>
       </th>
+      <td className="users-username">
+        <span className="username">{user.username}</span>
+        {own && <span className="you-label">YOU</span>}
+      </td>
       <td>
         <fieldset className="role-options" disabled={own || pending}>
           <legend className="sr-only">Roles for {user.username}</legend>
@@ -145,11 +161,6 @@ function UserRow({
                 {conflict ? 'Reload row' : 'Discard'}
               </button>
             )}
-            {(error || conflict) && (
-              <p className="row-error" role="alert">
-                {error ?? 'This row has changed. Reload before saving.'}
-              </p>
-            )}
           </>
         )}
       </td>
@@ -157,12 +168,173 @@ function UserRow({
   );
 }
 
+function CreateUserForm({
+  onCancel,
+  onCreated,
+}: {
+  onCancel: () => void;
+  onCreated: () => void;
+}) {
+  const toast = useToast();
+  const [draft, setDraft] = useState<CreateUserInput>(emptyCreateUser);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [pending, setPending] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const result = createUserInputSchema.safeParse(draft);
+    if (!result.success) {
+      const nextErrors: Record<string, string> = {};
+      for (const issue of result.error.issues) {
+        nextErrors[String(issue.path[0] ?? 'form')] ??= issue.message;
+      }
+      setFieldErrors(nextErrors);
+      toast.showMany(Object.values(nextErrors), 'error');
+      return;
+    }
+    setFieldErrors({});
+    setPending(true);
+    try {
+      const response = await apiRequest('/api/users', {
+        method: 'POST',
+        body: JSON.stringify(result.data),
+      });
+      const created = managedUserSchema.parse(response);
+      if (
+        created.username !== result.data.username ||
+        created.displayName !== result.data.displayName ||
+        created.roles.slice().sort().join(',') !== result.data.roles.slice().sort().join(',')
+      )
+        throw new Error('The server did not confirm that the user was created.');
+      toast.show(
+        backendSuccessMessage(response, `Created ${created.username}. The account can now sign in.`),
+        'success',
+      );
+      onCreated();
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.fields) setFieldErrors(failure.fields);
+      toast.showMany(failureToastMessages(failure), 'error');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function toggleRole(role: Role) {
+    setDraft((current) => ({
+      ...current,
+      roles: current.roles.includes(role)
+        ? current.roles.filter((item) => item !== role)
+        : [...current.roles, role],
+    }));
+    setFieldErrors((current) => ({ ...current, roles: '' }));
+  }
+
+  return (
+    <form className="user-create-form" onSubmit={(event) => void submit(event)}>
+      <label>
+        Display name
+        <input
+          autoComplete="name"
+          maxLength={120}
+          value={draft.displayName}
+          aria-invalid={Boolean(fieldErrors.displayName)}
+          aria-describedby={fieldErrors.displayName ? 'new-user-display-error' : undefined}
+          onChange={(event) => {
+            setDraft((current) => ({ ...current, displayName: event.target.value }));
+            setFieldErrors((current) => ({ ...current, displayName: '' }));
+          }}
+        />
+        {fieldErrors.displayName && (
+          <span className="user-create-field-error sr-only" id="new-user-display-error">
+            {fieldErrors.displayName}
+          </span>
+        )}
+      </label>
+      <label>
+        Username
+        <input
+          autoCapitalize="none"
+          autoComplete="off"
+          maxLength={80}
+          value={draft.username}
+          aria-invalid={Boolean(fieldErrors.username)}
+          aria-describedby={fieldErrors.username ? 'new-user-username-error' : undefined}
+          onChange={(event) => {
+            setDraft((current) => ({ ...current, username: event.target.value }));
+            setFieldErrors((current) => ({ ...current, username: '' }));
+          }}
+        />
+        {fieldErrors.username && (
+          <span className="user-create-field-error sr-only" id="new-user-username-error">
+            {fieldErrors.username}
+          </span>
+        )}
+      </label>
+      <label>
+        Initial password
+        <input
+          type="password"
+          autoComplete="new-password"
+          maxLength={72}
+          value={draft.initialPassword}
+          aria-invalid={Boolean(fieldErrors.initialPassword)}
+          aria-describedby={fieldErrors.initialPassword ? 'new-user-password-error' : undefined}
+          onChange={(event) => {
+            setDraft((current) => ({ ...current, initialPassword: event.target.value }));
+            setFieldErrors((current) => ({ ...current, initialPassword: '' }));
+          }}
+        />
+        {fieldErrors.initialPassword && (
+          <span className="user-create-field-error sr-only" id="new-user-password-error">
+            {fieldErrors.initialPassword}
+          </span>
+        )}
+      </label>
+      <fieldset
+        className="user-create-roles"
+        aria-invalid={Boolean(fieldErrors.roles)}
+        aria-describedby={fieldErrors.roles ? 'new-user-roles-error' : undefined}
+      >
+        <legend>Roles</legend>
+        <div className="role-options">
+          {roleSchema.options.map((role) => (
+            <label key={role}>
+              <input
+                type="checkbox"
+                checked={draft.roles.includes(role)}
+                onChange={() => toggleRole(role)}
+              />
+              {role.toLowerCase()}
+            </label>
+          ))}
+        </div>
+        {fieldErrors.roles && (
+          <span className="user-create-field-error sr-only" id="new-user-roles-error">
+            {fieldErrors.roles}
+          </span>
+        )}
+      </fieldset>
+      <div className="user-create-actions">
+        <button type="submit" className="button primary" disabled={pending}>
+          {pending ? 'Creating…' : 'Create user'}
+        </button>
+        <button type="button" className="text-button" disabled={pending} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+      <p className="user-create-hint">Share the initial password with the user securely.</p>
+    </form>
+  );
+}
+
 export function UsersPage() {
   const { session } = useAuth();
+  const toast = useToast();
   const queryClient = useQueryClient();
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [addingUser, setAddingUser] = useState(false);
   const dirtyRows = useRef(new Set<string>());
   const [hasEdits, setHasEdits] = useState(false);
   const onDirty = useRef((id: string, dirty: boolean) => {
@@ -182,6 +354,9 @@ export function UsersPage() {
     refetchInterval: 30_000,
     retry: false,
   });
+  useEffect(() => {
+    if (users.isError) toast.showMany(failureToastMessages(users.error), 'error');
+  }, [users.isError, users.error, toast.showMany]);
   const reload = () => {
     void queryClient.invalidateQueries({ queryKey: ['users'] });
   };
@@ -196,35 +371,21 @@ export function UsersPage() {
 
   return (
     <main className="users-main register-main">
-      <div className="page-kicker">
-        <span className="tiny-square" /> WORKSPACE / ADMINISTRATION
-      </div>
-      <div className="page-heading">
-        <div>
-          <h1>Users</h1>
-          <p>Manage workspace roles and account access.</p>
-        </div>
-        <span className="status unknown">
-          <UsersRound size={12} />
-          ADMIN ACCESS
-        </span>
+      <div className="page-heading register-heading">
+        <h1 id="users-heading">Users</h1>
+        <button
+          className="button primary users-add-user"
+          type="button"
+          disabled={hasEdits}
+          aria-expanded={addingUser}
+          aria-controls="user-create-form"
+          onClick={() => setAddingUser((open) => !open)}
+        >
+          <UserPlus size={14} />
+          Add user
+        </button>
       </div>
       <section className="health-panel users-register" aria-labelledby="users-heading">
-        <WorkspaceTabs selected="USERS" />
-        <div className="panel-heading">
-          <div>
-            <span className="eyebrow">ACCESS REGISTER</span>
-            <h2 id="users-heading">Workspace users{users.data ? ` · ${users.data.total}` : ''}</h2>
-          </div>
-          <button
-            className="button"
-            onClick={() => void users.refetch()}
-            disabled={users.isFetching}
-          >
-            <RefreshCw size={13} className={users.isFetching ? 'spinning' : ''} />
-            Refresh
-          </button>
-        </div>
         <form
           className="users-toolbar"
           onSubmit={(event) => {
@@ -247,20 +408,39 @@ export function UsersPage() {
           <button type="submit" className="button" disabled={hasEdits}>
             Search
           </button>
+          <button
+            className="button users-refresh"
+            type="button"
+            aria-label="Refresh users"
+            title="Refresh users"
+            onClick={() => void users.refetch()}
+            disabled={users.isFetching}
+          >
+            <RefreshCw size={14} className={users.isFetching ? 'spinning' : ''} />
+          </button>
           {hasEdits && (
             <span className="muted small" role="status">
               Save or discard your row edits before searching or changing pages.
             </span>
           )}
         </form>
+        {addingUser && (
+          <div id="user-create-form">
+            <CreateUserForm
+              onCancel={() => setAddingUser(false)}
+              onCreated={() => {
+                setAddingUser(false);
+                setSearchInput('');
+                setSearch('');
+                setPage(1);
+                reload();
+              }}
+            />
+          </div>
+        )}
         {users.isPending && (
           <p className="panel-message" role="status">
             Loading users…
-          </p>
-        )}
-        {users.isError && (
-          <p className="form-error panel-message" role="alert">
-            {errorMessage(users.error)}
           </p>
         )}
         {users.data && (
@@ -269,7 +449,8 @@ export function UsersPage() {
               <table className="users-table">
                 <thead>
                   <tr>
-                    <th scope="col">Person</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Username</th>
                     <th scope="col">Roles</th>
                     <th scope="col">Account status</th>
                     <th scope="col">Changes</th>
@@ -315,14 +496,6 @@ export function UsersPage() {
           </>
         )}
       </section>
-      <div className="admin-notes">
-        <p>
-          <LockKeyhole size={13} />
-          Your account is read-only. Another administrator must change your roles or status.
-        </p>
-        <p>Roles can be combined. Inactive accounts cannot sign in or use existing sessions.</p>
-        <p>Changes apply on the next protected request; open pages check access every minute.</p>
-      </div>
     </main>
   );
 }

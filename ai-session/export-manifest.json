@@ -1,0 +1,164 @@
+{
+  "generated_at_utc": "2026-11-28T16:17:30.378817+00:00",
+  "format": "Redacted visible conversation with textual tool activity; not an unedited runtime export",
+  "credential_rotation": "Not verified; no claim that credentials have been rotated",
+  "multiple_sessions": "The author used concurrent project chats for planning, deployment, workflow, and interface work. No usage-limit justification has been established.",
+  "sessions": [
+    {
+      "file": "01-planning.md",
+      "area": "Planning and foundation",
+      "session_id": "01a2220d-6034-7ad0-9915-8d77adf0a0ff",
+      "source_record_count": 2555,
+      "source_snapshot_sha256": "5d2486988b81623018b2147ace0d408431c26235724e34e36b049d452c4c223b",
+      "source_end_utc": "2026-11-28T15:15:00.334Z",
+      "export_sha256": "307ad4805f5eb82866586193f2bc75aabe0649a0a8616887d55c5c361cdeefb9",
+      "export_bytes": 2521993,
+      "included": {
+        "user": 30,
+        "assistant": 76,
+        "tool_request": 254,
+        "tool_response": 254
+      },
+      "excluded_record_types": {
+        "internal_messages": 10,
+        "machine_context_only": 1,
+        "reasoning": 420
+      },
+      "redactions": {
+        "BINARY_ATTACHMENT": 8,
+        "SEED_PASSWORD": 9,
+        "DATABASE_URL": 6,
+        "OPAQUE_HEX": 24,
+        "EMAIL": 5,
+        "HOME_PATH": 469,
+        "PRIVATE_ASSESSMENT_EXTRACT": 2
+      }
+    },
+    {
+      "file": "02-deployment.md",
+      "area": "Deployment, testing, and submission",
+      "session_id": "01a2225b-f98f-7bb2-ab52-58a0a55b907a",
+      "source_record_count": 3522,
+      "source_snapshot_sha256": "d49d46d11fe588f5453de556289d72635dce7f36d1932a14121a695d53f73b48",
+      "source_end_utc": "2026-11-28T16:17:26.703Z",
+      "export_sha256": "3f405c84ff2a48e267ee11aeefe57e5d395b6846ee79f920f9bf7723eb651182",
+      "export_bytes": 2508965,
+      "included": {
+        "user": 20,
+        "assistant": 58,
+        "tool_request": 412,
+        "tool_response": 412
+      },
+      "excluded_record_types": {
+        "internal_messages": 11,
+        "machine_context_only": 1,
+        "reasoning": 591
+      },
+      "redactions": {
+        "BINARY_ATTACHMENT": 2,
+        "JWT_ACCESS_SECRET": 1,
+        "S3_CREDENTIAL": 8,
+        "POSTGRES_PASSWORD": 1,
+        "CREDENTIAL_LITERAL": 13,
+        "URL_CREDENTIAL": 4,
+        "OPAQUE_BASE64": 1,
+        "DATABASE_URL": 4,
+        "OPAQUE_HEX": 96,
+        "EMAIL": 66,
+        "HOME_PATH": 439,
+        "PRIVATE_ASSESSMENT_EXTRACT": 5
+      }
+    },
+    {
+      "file": "03-purchase-orders.md",
+      "area": "Purchase-order workflow",
+      "session_id": "01a22278-9c77-7e73-b83f-b91bdc4841aa",
+      "source_record_count": 2850,
+      "source_snapshot_sha256": "b5ca748a9f77d890cde9b032ed7e12369a0d3e04e0b7db3910990aa833397b44",
+      "source_end_utc": "2026-11-28T16:15:22.989Z",
+      "export_sha256": "ea10c2f404aab4ca452c174533acff6ab26dd63360592951349aab983fe37044",
+      "export_bytes": 1525204,
+      "included": {
+        "user": 11,
+        "assistant": 41,
+        "tool_request": 334,
+        "tool_response": 334
+      },
+      "excluded_record_types": {
+        "internal_messages": 6,
+        "machine_context_only": 1,
+        "reasoning": 500
+      },
+      "redactions": {
+        "BINARY_ATTACHMENT": 5,
+        "OPAQUE_HEX": 3,
+        "HOME_PATH": 505
+      }
+    },
+    {
+      "file": "04-interface.md",
+      "area": "Interface and PDF refinements",
+      "session_id": "01a22285-8231-7853-8dbd-bdbdcdab39b6",
+      "source_record_count": 4156,
+      "source_snapshot_sha256": "075e4d3cb4fe859b733e7bc9cec27b57170d3ad8f06f40364eeac8912c296985",
+      "source_end_utc": "2026-11-28T16:16:14.245Z",
+      "export_sha256": "42636dd76b8d9af9ec13980d792b90a107d213498547e9ba77c146332ded6d6d",
+      "export_bytes": 2713264,
+      "included": {
+        "user": 45,
+        "assistant": 93,
+        "tool_request": 443,
+        "tool_response": 443
+      },
+      "excluded_record_types": {
+        "internal_messages": 23,
+        "machine_context_only": 2,
+        "reasoning": 675
+      },
+      "redactions": {
+        "BINARY_ATTACHMENT": 1,
+        "OPAQUE_BASE64": 17,
+        "OPAQUE_HEX": 2,
+        "EMAIL": 12,
+        "HOME_PATH": 642
+      }
+    }
+  ],
+  "merged": {
+    "file": "TRANSCRIPT.md",
+    "entries": 3260,
+    "bytes": 9570411,
+    "sha256": "d84d66b80e5de5467783d4bb4d53511eca9996f32d1b579a4bf497997ec8bf86",
+    "order": "Recorded UTC timestamp, session ID, then per-session entry order"
+  },
+  "reading_copy": {
+    "file": "CONVERSATION.md",
+    "entries": 374,
+    "bytes": 189124,
+    "sha256": "b91d197b37231f54c13a821c02e9e47408093d7675962b020cbf049c32ca3a32"
+  },
+  "redaction_totals": {
+    "BINARY_ATTACHMENT": 32,
+    "JWT_ACCESS_SECRET": 1,
+    "S3_SECRET_ACCESS_KEY": 0,
+    "S3_CREDENTIAL": 8,
+    "POSTGRES_PASSWORD": 1,
+    "S3_ACCESS_KEY_ID": 0,
+    "CREDENTIAL_LITERAL": 13,
+    "SEED_PASSWORD": 9,
+    "BEARER_TOKEN": 0,
+    "AUTH_COOKIE": 0,
+    "URL_CREDENTIAL": 4,
+    "OPAQUE_BASE64": 18,
+    "DATABASE_URL": 10,
+    "PRIVATE_KEY": 0,
+    "PROVIDER_TOKEN": 0,
+    "AWS_KEY": 0,
+    "JWT": 0,
+    "PASSWORD_HASH": 0,
+    "OPAQUE_HEX": 125,
+    "EMAIL": 83,
+    "HOME_PATH": 2055,
+    "PRIVATE_ASSESSMENT_EXTRACT": 7
+  }
+}

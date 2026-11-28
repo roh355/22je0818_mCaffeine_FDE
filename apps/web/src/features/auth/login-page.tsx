@@ -1,15 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { loginInputSchema } from '@po/contracts';
-import { errorMessage } from '../../lib/http.js';
+import { failureToastMessages, useToast } from '../../components/toast.js';
 import { useAuth } from './auth-context.js';
 
 export function LoginPage() {
   const auth = useAuth();
+  const toast = useToast();
   const location = useLocation();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const from = (location.state as { from?: string } | null)?.from;
   if (!auth.loading && auth.session && !auth.verificationError)
@@ -24,16 +24,15 @@ export function LoginPage() {
     event.preventDefault();
     const result = loginInputSchema.safeParse({ username, password });
     if (!result.success) {
-      setError(result.error.issues[0]?.message ?? 'Check your details.');
+      toast.showMany(result.error.issues.map((issue) => issue.message), 'error');
       return;
     }
     setPending(true);
-    setError(null);
     try {
       await auth.login(result.data);
       setPassword('');
     } catch (failure) {
-      setError(errorMessage(failure));
+      toast.showMany(failureToastMessages(failure), 'error');
     } finally {
       setPending(false);
     }
@@ -41,7 +40,12 @@ export function LoginPage() {
 
   return (
     <main className="login-main" aria-label="Sign in">
-      <form onSubmit={(event) => void submit(event)} className="login-form" aria-label="Sign in">
+      <form
+        onSubmit={(event) => void submit(event)}
+        className="login-form"
+        aria-label="Sign in"
+        noValidate
+      >
         <label htmlFor="username">
           Username
           <input
@@ -70,11 +74,6 @@ export function LoginPage() {
             disabled={pending}
           />
         </label>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
         <button className="button primary" disabled={pending || auth.loading} type="submit">
           {pending ? 'Signing in…' : 'Sign in'}
         </button>

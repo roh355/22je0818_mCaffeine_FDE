@@ -39,6 +39,7 @@ enum ExtractionMethod {
   TEXT_LAYER
   MANUAL
   OCR
+  OPENAI
 }
 
 enum ExtractionStatus {

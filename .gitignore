@@ -23,6 +23,7 @@ service-account*.json
 
 # Dependencies, generated output, and local deployment state.
 node_modules/
+/.pnpm-store/
 .next/
 out/
 dist/
@@ -47,9 +48,16 @@ temp/
 output/
 *.log
 
-# Raw transcript exports stay local until prepared for submission.
+# Only the reviewed, redacted submission exports below are allowed.
 /ai-session/*
 !/ai-session/README.md
+!/ai-session/CONVERSATION.md
+!/ai-session/TRANSCRIPT.md
+!/ai-session/01-planning.md
+!/ai-session/02-deployment.md
+!/ai-session/03-purchase-orders.md
+!/ai-session/04-interface.md
+!/ai-session/export-manifest.json
 
 # Machine/editor files.
 .DS_Store

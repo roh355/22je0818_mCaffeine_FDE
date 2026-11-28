@@ -12,7 +12,7 @@ The fixtures/script follow the current schema: one unique `poNumber`, a single s
 | `creator2`  | Creator            | Another creator's records, a mismatch, and a rejection.            |
 | `approver1` | Approver           | Review/decide submitted POs from other users.                      |
 | `lead1`     | Creator + Approver | Verify that a dual-role user cannot decide their own submitted PO. |
-| `admin1`    | Admin              | Manage other users; view every PO once PO routes are built.        |
+| `admin1`    | Admin              | Manage other users; view non-draft POs.                            |
 
 The first four accounts are required by the brief. The fifth supports the added Admin requirement. New accounts use `SEED_PASSWORD` from the local environment, hashed individually with bcrypt at cost 12. No plaintext passwords or hashes are committed. Account rows exist locally and can sign in at `/login` with the existing private `SEED_PASSWORD`. New accounts default to ACTIVE; rerunning seeds preserves changed roles/status/passwords.
 
@@ -31,7 +31,7 @@ Every PO has three line items, a date/vendor, integer-paise prices, and an attac
 | `DEMO-2026-005` | lead1    | SUBMITTED | Own-PO decision prohibition for a user with both roles.                                   |
 | `DEMO-2026-006` | lead1    | APPROVED  | Final state, approved by approver1.                                                       |
 
-These are synthetic, manually populated demo fields. The attached PDFs reuse the supplied samples solely to demonstrate object storage; their printed headers/items do not match the synthetic PO fields. The brief permits attaching any PDF to seeded sample data. This path does not demonstrate PDF extraction, and marks `MANUAL` plus explicit seed diagnostics. All four original samples remain available separately for the future extraction work.
+These are synthetic, manually populated demo fields. The attached PDFs reuse the supplied samples solely to demonstrate object storage; their printed headers/items do not match the synthetic PO fields. The brief permits attaching any PDF to seeded sample data. This path marks `MANUAL` plus explicit seed diagnostics. Use the four original samples separately to demonstrate extraction rather than comparing their contents to these synthetic records.
 
 The script creates POs as drafts and follows legal submit/decision transitions. It records server-timed history and submission snapshots in transactions. Approver1 makes seeded decisions, including the approval of lead1's PO, so no own-PO decision is bypassed. Resubmission can be demonstrated later by correcting the rejected fixture through the implemented workflow.
 

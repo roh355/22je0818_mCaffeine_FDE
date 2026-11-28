@@ -1,5 +1,5 @@
 import { PO_TABS, poTabSchema, type PoTab, type Role } from '@po/contracts';
-import { ClipboardCheck, Files, Inbox, UserRound, UsersRound } from 'lucide-react';
+import { ClipboardCheck, Files, Inbox, UserRound } from 'lucide-react';
 import { Link } from 'react-router';
 import type { ReactNode } from 'react';
 import { useAuth } from '../auth/auth-context.js';
@@ -19,14 +19,15 @@ export function WorkspaceTabs({
   selected,
   search,
 }: {
-  selected: PoTab | 'USERS' | null;
+  selected: PoTab | null;
   search?: ReactNode;
 }) {
   const { session } = useAuth();
   const roles = session?.user.roles ?? [];
-  const tabs = (
+  const visibleTabs = PO_TABS.filter((tab) => roles.includes(tab.role));
+  const tabs = visibleTabs.length ? (
     <nav className="workspace-tabs" aria-label="Workspace views">
-      {PO_TABS.filter((tab) => roles.includes(tab.role)).map((tab) => {
+      {visibleTabs.map((tab) => {
         const Icon = tabIcons[tab.key];
         return (
           <Link
@@ -39,18 +40,9 @@ export function WorkspaceTabs({
           </Link>
         );
       })}
-      {roles.includes('ADMIN') && (
-        <Link
-          to="/users"
-          className="users-tab"
-          aria-current={selected === 'USERS' ? 'page' : undefined}
-        >
-          <UsersRound size={14} strokeWidth={1.5} aria-hidden="true" />
-          Users<span className="tab-scope">ADMIN</span>
-        </Link>
-      )}
     </nav>
-  );
+  ) : null;
+  if (!visibleTabs.length && !search) return null;
   return search ? (
     <div className="workspace-tabs-row">
       {tabs}

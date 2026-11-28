@@ -124,14 +124,31 @@ Keep entries for decisions that affect the design, meaningful milestones, and is
 - **Fix:** Deduplicated session checks and routed proactive refresh through the same check. Temporary failures retry with bounded exponential delay and a small reconnecting notice while the last verified access token/session remains valid. The protected area blocks at expiry but stays mounted, hidden/inert, to preserve local edits until recovery. A definitive 401 still clears the session; backend status/session/role guards remain authoritative. Recovery refetches active data, and epoch/revision checks discard stale responses around refresh/login/logout.
 - **Verification:** Six focused Vitest regressions pass for background outage/recovery with unsaved input, initial outage recovery, expiry blocking with preserved state, revoked-session logout, concurrent-event deduplication, and stale-error suppression. Frontend TypeScript checks and production build pass. No live services were deliberately stopped during this investigation.
 
+## 2026-11-28 — Keep drafts private and trim implied review copy
+
+- **User direction:** Admin must not see draft POs. Updated the All tab's database scope and the union read scope/resource policy so Admin grants visibility only to non-draft records. Drafts remain visible to their own Creator, including an Admin+Creator through Mine. Direct detail and original-PDF routes reuse these scopes and deny inaccessible drafts with 404. Counts and paginated lists inherit the same filter.
+- **UI:** Removed the implied submitted-content lock message and omit the review-actions area when no decision controls are available. Corrected the existing policy expectation to match the revised Admin rule; no new tests were added or run for this change.
+
+## 2026-11-28 — Align register layout and simplify field focus
+
+- **Issue and fix:** Purchase Orders and Users had separate heading typography/heights and zero bottom margins. Both now use the same register heading and page layout, with a 16px top margin, 16px heading gap, and 24px bottom gutter while tables scroll within the available space.
+- **Navigation and fields:** Removed PO subtabs from Users; the Admin Users link remains in the app bar. Removed extra focus outlines/glows and accent underlines from text fields, including search and PO entry, while retaining their ordinary boundaries and validation errors. Button, checkbox, and select keyboard focus indicators remain.
+- **Evidence:** Frontend TypeScript checks pass. Browser measurements of the PO register at 1280×720 confirm a 48px heading, 16px heading-to-panel gap, and 24px space below the panel; focused search has no outline or shadow. Users shares those same layout selectors. No automated tests were added or run.
+
+## 2026-11-28 — Submission documentation and status refresh
+
+- **Documentation:** Reworked the README around the live deployment, demo accounts and data, supported PDF extraction, local setup, request journey, access-control status codes, design choices, and known limitations. Updated linked setup, authentication, data-model, structure, and architecture notes to remove stale “planned” status claims.
+- **Publication hygiene:** Kept deployment passwords and storage credentials out of docs, added the generated pnpm store to `.gitignore`, and documented the required AI transcript as a remaining handoff item because the conversation export needs a credentials review.
+- **Verification:** `git diff --check` is clean. No application tests/build were run for this documentation-only pass; the README describes test coverage and the remaining live-integration gap.
+
+## 2026-11-28 — Merge project conversations and review submission gaps
+
+- **Transcript:** Exported the four project conversations with per-session chronology and one merged UTC timeline. Added a messages-only reading copy, complete textual tool activity, a manifest with snapshot hashes/counts/cutoffs, and explicit redaction/concurrency disclosures. Credential rotation is not verified; no rotation claim is made. Raw session records remain outside the repository.
+- **Checks:** Node 24.22.3 workspace TypeScript and production builds passed before the concurrent OCR work completed. The recorded tests passed 13 domain, 18 frontend, and 32 API cases; five health HTTP tests hit the sandbox's localhost-port restriction. The permission retry was not executed because automatic approval review reported a quota failure. Final checks must use the stable combined tree.
+- **Hosting evidence:** The public health screen reported all dependencies operational. Both Render services were on commit `8596f43` and configured to deploy On Commit; the API starts after migrations and monitors `/health`. The author is handling the database expiry separately.
+- **Review:** Added `docs/SUBMISSION_REVIEW.md` with prioritized findings and `docs/TESTING.md` with recorded checks and a hosted acceptance matrix. The review identifies the split-site cookie configuration, published/local commit parity, printed-line-total validation, concurrency, and final transcript/credential handoff as the main remaining concerns.
+
 ## Entry format for future updates
-
-### 2026-11-28 — Manual PO draft and approval flow
-
-- **User request:** Add a simple flow where a signed-in Creator starts a blank PO, fills a dummy PO, submits it, and a later Approver approves it.
-- **Implementation:** Added authenticated PO endpoints for blank draft creation, draft edits, scoped detail/list reads, submission with persisted-content validation and an immutable snapshot, plus approval. Creator ownership and state are rechecked while locking each PO row. The UI adds a blank manual-entry form, searchable/filterable paged registers, a read-only review view with line items, and Approve actions. A creator cannot approve their own PO.
-- **Manual entry:** Added migration `202611280005_manual_entry_submissions` so these POs can be submitted without an uploaded PDF. At least one complete line item is required and line totals must match the PO total within ₹1. PDF upload/extraction, rejection/resubmission, and review history views remain future work.
-- **Evidence:** `pnpm typecheck` and `pnpm build` succeeded with Node 24.22.1. `pnpm db:setup` applied the fifth migration to the existing local database without a reset; its repeatable seed step created 0 new users or POs and preserved existing records. Automated tests were not run.
 
 ### YYYY-MM-DD — Short title
 

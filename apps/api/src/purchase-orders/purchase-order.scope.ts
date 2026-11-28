@@ -9,10 +9,9 @@ const reviewedScope = (actorId: string): Prisma.PurchaseOrderWhereInput => ({
 });
 
 // Query scopes enforce visibility before pagination/counts, including original/history lookups.
-// These helpers prepare the policy; PO list/detail HTTP endpoints are not implemented yet.
 export function purchaseOrderReadScope(actor: Principal): Prisma.PurchaseOrderWhereInput {
-  if (actor.roles.includes('ADMIN')) return {};
   const scopes: Prisma.PurchaseOrderWhereInput[] = [];
+  if (actor.roles.includes('ADMIN')) scopes.push({ status: { not: 'DRAFT' } });
   if (actor.roles.includes('CREATOR')) scopes.push({ createdById: actor.id });
   if (actor.roles.includes('APPROVER'))
     scopes.push({ status: 'SUBMITTED' }, reviewedScope(actor.id));
@@ -28,7 +27,7 @@ export function purchaseOrderTabScope(
     throw new ForbiddenException('You do not have access to this purchase order tab.');
   switch (tab) {
     case 'ALL':
-      return {};
+      return { status: { not: 'DRAFT' } };
     case 'MINE':
       return { createdById: actor.id };
     case 'PENDING_REVIEW':

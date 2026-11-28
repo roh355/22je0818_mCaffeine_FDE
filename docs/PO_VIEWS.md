@@ -4,11 +4,13 @@ The PO register and Users page share one navigation bar. Tabs are links with a v
 
 | Tab            | Required current role | Entries                                                                           |
 | -------------- | --------------------- | --------------------------------------------------------------------------------- |
-| All            | ADMIN                 | Every PO, in every state.                                                         |
+| All            | ADMIN                 | Every submitted, approved, or rejected PO; drafts are excluded.                   |
 | Mine           | CREATOR               | POs created by the signed-in user, in every state.                                |
 | Pending review | APPROVER              | Every currently submitted PO. The creator cannot decide their own PO.             |
 | Reviewed       | APPROVER              | Currently approved/rejected POs with a persisted approval/rejection by this user. |
 | Users          | ADMIN                 | User roles/status management, with the signed-in user's own row read-only.        |
+
+Drafts are private to their creator while that account has Creator. Admin adds no draft visibility, including direct detail/PDF links. An Admin+Creator can see their own drafts in Mine; All always excludes drafts.
 
 The first available PO tab is the default, in the order above. Admin does not automatically grant the Creator or Approver tabs. A requested tab outside the user's current roles displays an unavailable-view message; the API independently rejects unauthorized tab access. Accounts with no roles see an access message without fetching a PO list.
 
@@ -16,7 +18,7 @@ The first available PO tab is the default, in the order above. Admin does not au
 
 Each row displays PO number, item count, vendor, PO date, creator (outside Mine), INR total, and status. PO numbers and View/Edit links open the scoped detail route. The existing Approve action appears only for a submitted PO created by someone else when the actor has Approver. The backend policy remains authoritative.
 
-- Search matches PO number, vendor, or creator. The status filter, selected tab, search, and page are reflected in the URL.
+- PO search matches the PO number. The status filter, selected tab, search, and page are reflected in the URL.
 - Results and counts are scoped in the API before pagination. Twenty entries are shown per page; the API permits at most fifty. Lists refresh every thirty seconds and on focus.
 - Mine groups Draft/Rejected first, Submitted next, and Approved last. Each group is ordered by newest update, then UUID for a stable tie-break. Group counts and database skip/take produce the requested page; the browser does not reorder a partially loaded page.
 - Other views sort by newest update, then UUID. Search/status filters apply inside the selected role scope.

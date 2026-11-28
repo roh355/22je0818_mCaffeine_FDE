@@ -14,7 +14,7 @@ export interface PurchaseOrderResource {
 export class PurchaseOrderPolicy {
   canRead(actor: Principal, po: PurchaseOrderResource): boolean {
     return (
-      actor.roles.includes('ADMIN') ||
+      (actor.roles.includes('ADMIN') && po.status !== 'DRAFT') ||
       (actor.roles.includes('CREATOR') && po.createdById === actor.id) ||
       (actor.roles.includes('APPROVER') &&
         (po.status === 'SUBMITTED' ||

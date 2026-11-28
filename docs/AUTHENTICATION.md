@@ -4,7 +4,7 @@
 
 Start the local services, apply migrations (`pnpm db:migrate` for an existing setup), and run `pnpm dev` with Node 24. Open [the login screen](http://localhost:5173/login). Use a [seeded username](SEED_DATA.md) and the existing `SEED_PASSWORD` value in your private root `.env`. `admin1` has the Admin role and can open [Users](http://localhost:5173/users). Passwords are never sent to the browser as configuration or prefilled in forms.
 
-The health screen moved to `/system-health`; anonymous JSON health remains `/health`. The workspace at `/` now requires authentication. User creation, password changes, and password recovery are outside this slice.
+The health screen is `/system-health`; anonymous JSON health remains `/health`. The workspace at `/` requires authentication. Admins can create accounts in Users; self-service password changes and recovery are not implemented.
 
 ## Sessions
 
@@ -18,7 +18,7 @@ The health screen moved to `/system-health`; anonymous JSON health remains `/hea
 - Logout revokes the current database session and clears its cookies. Other devices keep their separate sessions. Deactivating a user through Users revokes **all** that user's sessions in the same transaction. Reactivation requires a new login; revoked sessions remain revoked.
 - Client refresh calls share one in-flight promise; Web Locks coordinate cookie changes between tabs where supported. BroadcastChannel propagates login/logout. Browsers without Web Locks have a fallback current-session read for overlapping refreshes. Session state and query caches clear when the authenticated identity changes.
 
-The global authentication guard protects endpoints by default. Only health, login, refresh, and logout explicitly opt out; refresh/logout still validate their credentials and Origin. `@Roles(...)` is available for endpoint permissions. PO services must additionally apply their resource policy and recheck permissions inside write transactions when those endpoints are implemented.
+The global authentication guard protects endpoints by default. Only health, login, refresh, and logout explicitly opt out; refresh/logout still validate their credentials and Origin. `@Roles(...)` checks endpoint capabilities. PO services also apply their resource policy and recheck permissions inside write transactions.
 
 ## Admin users register
 
@@ -39,6 +39,7 @@ Locking both accounts also serializes administrators editing each other. Togethe
 | POST   | `/api/auth/refresh`                    | Valid refresh cookie; rotates it and returns current session profile. |
 | POST   | `/api/auth/logout`                     | Idempotent current-session revocation; 204 and cleared cookies.       |
 | GET    | `/api/users?page=1&perPage=20&search=` | Admin; maximum 50 rows per page.                                      |
+| POST   | `/api/users`                           | Admin; create a user with an initial password and assigned roles.     |
 | PATCH  | `/api/users/:id`                       | Admin, other user; `{roles, status, expectedVersion}`.                |
 | GET    | `/health`                              | Anonymous; unchanged dependency checks and HTTP 200/503 semantics.    |
 
@@ -52,6 +53,6 @@ Helmet supplies HTTP security headers. The global guard applies a default in-mem
 
 ## Implementation evidence
 
-The fourth migration applied locally without resetting existing accounts or POs, replacing the active boolean with the status enum and adding a user-edit version. Workspace TypeScript checks and production builds passed. The simplified login screen has username/password and one sign-in button, with a Live health indicator beside the title. Six focused Vitest regressions cover transient-check recovery, draft preservation, expiry blocking, revoked-session handling, concurrent checks, and stale failures after successful refresh. Full authentication/authorization integration coverage and a complete manual role/deactivation exercise remain pending.
+The current frontend provides username/password login and role-aware workspaces. Vitest covers session recovery, draft preservation, expiry blocking, revoked sessions, concurrent checks, and stale failures after successful refresh. User and PO policy/controller/service tests cover server-side role and ownership enforcement; tests use mocked external services. A complete manual role/deactivation exercise against the hosted deployment remains a useful final review step.
 
 Primary references: [Nest JWT authentication](https://docs.nestjs.com/security/authentication), [Nest guards and roles](https://docs.nestjs.com/security/authorization), [Nest throttling](https://docs.nestjs.com/security/rate-limiting).

@@ -13,9 +13,6 @@ export function HealthPage() {
   });
   return (
     <main>
-      <div className="page-kicker">
-        <span className="tiny-square" /> WORKSPACE / SYSTEM HEALTH
-      </div>
       <div className="page-heading">
         <div>
           <h1>A clear view of your systems.</h1>

@@ -1,4 +1,7 @@
 import 'reflect-metadata';
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import helmet from 'helmet';
@@ -7,7 +10,18 @@ import type { Request, Response, NextFunction } from 'express';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module.js';
 
+function loadDevelopmentOpenAiKey() {
+  if (process.env.OPENAI_KEY?.trim() || process.env.NODE_ENV !== 'development') return;
+  try {
+    const key = readFileSync(join(homedir(), 'codex.api.key'), 'utf8').trim();
+    if (key) process.env.OPENAI_KEY = key;
+  } catch {
+    // OpenAI fallback remains disabled when no local key file is available.
+  }
+}
+
 async function bootstrap() {
+  loadDevelopmentOpenAiKey();
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
   app.use(helmet());

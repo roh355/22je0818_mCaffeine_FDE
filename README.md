@@ -1,121 +1,97 @@
 # Purchase Order Approvals
 
-**Rohan Sony**
+**Rohan Sony · Admission number 22JE0818**<br>
+Individual mCaffeine / PEP Brands FDE assessment project
 
-**Admission number: 22je0818**
+**Published site:** [https://po-approvals-web.onrender.com](https://po-approvals-web.onrender.com)<br>
+**Sign in:** [Open login](https://po-approvals-web.onrender.com/login) · **API health:** [Public health endpoint](https://po-approvals-api.onrender.com/health)<br>
+**Source:** [roh355/22je0818_mCaffeine_FDE](https://github.com/roh355/22je0818_mCaffeine_FDE)
 
-Internal purchase order review and approval tool for the mCaffeine FDE assessment.
+An internal purchase-order workspace for creating POs, checking PDF data, and recording approval decisions. The app is deployed with a React frontend and NestJS API on Render, PostgreSQL on Render, and private S3-compatible object storage on Supabase.
 
-Repository: [roh355/22je0818_mCaffeine_FDE](https://github.com/roh355/22je0818_mCaffeine_FDE).
+## Demo accounts
 
-**Current status:** the React/NestJS workspace, login and Admin user management, manual PO entry, and text-layer PDF extraction are implemented. A Creator can start a blank draft, add a PDF for extraction, review and edit the candidate fields, save or submit it; a different Approver can review the source PDF and approve a submitted PO. OCR for image-only PDFs and public deployment remain pending.
+Use the demo password configured for `SEED_PASSWORD` on the deployment. It is intentionally shared outside this public repository.
 
-## Planned stack
+| Username    | Role               | Use                                                     |
+| ----------- | ------------------ | ------------------------------------------------------- |
+| `creator1`  | Creator            | Create and edit own POs.                                |
+| `creator2`  | Creator            | Check that creator records are scoped.                  |
+| `approver1` | Approver           | Review and decide other users' submitted POs.           |
+| `lead1`     | Creator + Approver | Check that a dual-role user cannot decide their own PO. |
+| `admin1`    | Admin              | Manage users and view non-draft POs.                    |
 
-- React and TypeScript frontend built with Vite.
-- NestJS API with JWT authentication, bcrypt password hashing, and explicit role/resource policies.
-- Shared Zod contracts and framework-independent PO validation.
-- Prisma 7 with PostgreSQL; AWS SDK v3 with private S3-compatible object storage.
-- PDF.js text extraction and a manual-entry fallback for unreadable documents.
-- Vitest for domain, API/integration, and component tests.
-- Minimal ledger-style UI with thin borders, IBM Plex fonts, and Lucide icons.
+The seed script stores bcrypt password hashes. For a fresh local setup, it generates a private password in `.env`; the seed is repeatable and does not reset existing accounts. See [demo data](docs/SEED_DATA.md).
 
-See [the stack plan](docs/STACK_PLAN.md) for exact selected versions, compatibility findings, authorization rules, and the proposed processing workflow.
+## Implemented in source
 
-See [the project structure](docs/PROJECT_STRUCTURE.md) for module boundaries and [the data model](docs/DATA_MODEL.md) for tables, enum-array roles, PDF references, workflow constraints, and authorization.
+The list below describes repository source. See [submission review](docs/SUBMISSION_REVIEW.md) for the verified deployed revision and remaining hosted checks.
 
-## Local infrastructure
+- Username/password login, role-aware screens, revocable sessions, and Admin user management.
+- Server-enforced PO ownership and workflow: draft, submit, approve or reject with a reason, then correct and resubmit rejected POs. Submissions preserve content snapshots; decisions append history linked to the reviewed submission.
+- PDF upload up to 5 MiB, private storage, text extraction with local Tesseract OCR fallback, editable review fields, and original-file viewing for authorized users.
+- Header and line-item extraction for the supplied digital and boxed PO layouts. Local OCR recovers the fourth sample's garbled text layer, including its four items and ₹1,91,400 total. The OCR regression suite also checks the original digital samples and an image-only PDF. Manual entry is available whenever extraction is unsuccessful. The optional OpenAI fallback and hosted deployment have separate verification requirements.
+- Server-side required-field, positive quantity/price, arithmetic (₹1 tolerance), and globally unique PO-number checks. When no line items are present, the app says they were not checked.
+- Anonymous `/health` endpoint reports API, PostgreSQL, and object-storage health. Errors are sanitized and application logs redact credentials.
 
-Prerequisites: Docker Desktop and Node 24.22.3 (pinned in `.nvmrc`). From the repository root:
+Six synthetic demo POs (three items each) are seeded across the four workflow states. Their attached sample PDFs demonstrate private-file storage; the PDF contents do not match those synthetic records. Use the sample PDFs separately to demonstrate extraction behavior.
+
+## Request journey
+
+```mermaid
+flowchart LR
+    B[Browser: React] -->|Cookie-authenticated upload| A[NestJS API]
+    A -->|Check user, role, PO ownership| P[PO policy and validation]
+    A -->|Store original PDF| S[(Private Supabase S3 storage)]
+    A -->|PO, items, revisions, actions| D[(Render PostgreSQL)]
+    P -->|PDF.js text extraction and checks| A
+    A -->|Editable preview or saved workflow result| B
+```
+
+On upload, the API checks the session, Creator role, PO ownership/state, file size, and PDF signature. It stores the original privately and uses PDF.js to extract positioned text into an editable preview. The creator reviews/corrects the fields and submits. The API validates the persisted PO again, relies on PostgreSQL's unique constraint for PO numbers, and records the state change, reviewed snapshot, and action history transactionally. An authorized Approver can open the stored PDF and approve or reject; rejection requires a reason. The server rejects a creator's own decision even if the caller bypasses the UI.
+
+The parser accepts dates in day-month-year formats and common Indian currency formatting. It checks for usable extracted fields and returns warnings when it cannot read them. It is tuned to the supplied digital templates; unfamiliar layouts and scanned documents may need manual entry. The new local OCR path renders pages and reads them with a bundled English Tesseract model; uncertain output still requires review. The optional OpenAI path sends the PDF to that external service when configured, and must pass the same review and server validation.
+
+## Run locally
+
+Requirements: Node.js 24.22.3 (see `.nvmrc`), pnpm 10.20.0, and Docker Desktop.
 
 ```sh
 node scripts/setup-local-env.mjs
 docker compose up -d --wait
 docker compose run --rm storage-init
-docker compose ps
+pnpm install --frozen-lockfile
+pnpm db:setup
+pnpm dev
 ```
 
-The setup script generates local credentials in an ignored `.env` and refuses to overwrite an existing file. PostgreSQL listens on `localhost:5432`, the RustFS S3 API on `http://localhost:9000`, and its console on `http://localhost:9001`. Ports bind only to the local machine. The setup service creates the private development bucket and blocks public access.
+Open [http://localhost:5173/login](http://localhost:5173/login). The local environment generator writes random development credentials to an ignored `.env` and will not overwrite an existing file. `pnpm db:setup` builds the API, applies migrations, and seeds demo accounts/POs without resetting existing records. Local PostgreSQL and RustFS object storage use Docker volumes. See [local development](docs/LOCAL_DEVELOPMENT.md) for service details and safe reset behavior.
 
-Data persists in Docker named volumes. `docker compose stop` stops the services; `docker compose down` removes containers while retaining those volumes. Adding `--volumes` deletes their data. See [local development](docs/LOCAL_DEVELOPMENT.md) for details and the later deployment configuration.
-
-## Health API
-
-Development migrations are enabled. The database was previously initialized with stable internal UUIDs, one submission action, one unique PO-number column, and grouped original-PDF metadata. After preparing the local services/environment, initialize or update the schema and demo data with `pnpm db:setup`. This builds the API/shared package, applies pending migrations, and seeds without a reset. The configured database and private bucket must already exist. See [seed/setup details](docs/SEED_DATA.md).
-
-With Node 24.22.3 active:
+Useful commands:
 
 ```sh
-pnpm install --frozen-lockfile
 pnpm build
-pnpm start:api
+pnpm typecheck
+pnpm test
+pnpm format:check
 ```
 
-Open `http://localhost:3000/health` without logging in. Each request checks database access with `SELECT 1` and the configured private bucket with an authenticated S3 `HeadBucket`. It returns HTTP 200 only when both succeed, and HTTP 503 if either fails. The JSON reports each dependency's state and latency, with no credentials or stack traces. Results are not cached, and dependency operations time out after 2 seconds. The route is explicitly marked public and exempt from the global authentication guard.
+Tests use Vitest, with API policy/controller/service/PDF/error cases, shared domain checks, and React component/session behavior. They use mocks for external services; a live PostgreSQL integration suite and fresh-database replay are not included.
 
-Run `pnpm typecheck` and `pnpm test` for the API's static and Vitest checks. This is a local endpoint; a public internet deployment is still pending.
+## Design and access-control notes
 
-Run `pnpm dev` to develop both apps and the shared packages. Open `http://localhost:5173` for the authenticated workspace, `/login` to sign in, `/users` for Admin user management, or `/system-health` for the public health screen. The health screen polls the public endpoint and reports each dependency. The frontend and API remain separately buildable/runnable.
+- **Libraries:** React, TypeScript, Vite, NestJS, Prisma, PostgreSQL, Zod, PDF.js, AWS SDK v3 for S3-compatible storage, bcrypt, and Vitest. No starter application template was used.
+- **401:** missing, invalid, expired, revoked, or inactive-user session.
+- **403:** authenticated user lacks the required role or tries an invalid role-protected action.
+- **404:** PO ID is outside the caller's visibility scope, avoiding disclosure that another creator's record exists.
+- **409:** duplicate PO number, stale version, or invalid current workflow state.
+- PO permissions are centralized in [`purchase-order.policy.ts`](apps/api/src/purchase-orders/purchase-order.policy.ts), with role guards in the controller and ownership/state checks repeated inside service transactions. The API derives creator and actor IDs from the authenticated session.
+- User-session behavior and the data model are documented in [authentication](docs/AUTHENTICATION.md) and [data model](docs/DATA_MODEL.md).
 
-## Create and approve a PO
+## Known limits and submission note
 
-Sign in as `creator1` (or another Creator) and choose **New purchase order**. Create a blank draft, then either enter the fields manually or upload a PDF (up to 5 MiB). Text-layer fields are extracted into a preview; apply them, review/edit the values, and save or submit. The original PDF is stored privately and can be opened from the draft or approval screen. Image-only or unreadable documents use the manual-entry path. Manual-entry submissions do not require an uploaded PDF. Sign in separately as `approver1`, open **Pending review**, inspect the PO and source PDF, then choose **Approve**. A user cannot approve their own PO. The local database has the manual-entry migration applied.
+Extraction is best-effort and should be reviewed before submission. Preserving/enforcing printed line amounts separately from calculated amounts, stale draft edits, and the final combined fallback verification remain gaps detailed in the review. The test suite does not replace a live end-to-end run against the hosted services. Free hosting may sleep or pause after inactivity; the first request can take longer. Database lifecycle is being handled separately by the author.
 
-## Login and Users
+The [combined AI conversation](ai-session/CONVERSATION.md) merges all four project chats by timestamp; [the full timeline](ai-session/TRANSCRIPT.md) includes textual tool activity. These are disclosed redacted exports. Credentials and private details have explicit markers, and credential rotation has not been verified. The [AI session guide](ai-session/README.md) explains coverage and differences from the brief's unedited/single-session requirements.
 
-Sign in at `/login` with a seeded username and `SEED_PASSWORD` from your private `.env`. Admins can manage other users' role combinations and ACTIVE/INACTIVE status at `/users`. Your own row is read-only, enforced by the API as well as the UI.
-
-Five-minute JWTs use HttpOnly cookies and rotating refresh sessions with an eight-hour absolute lifetime. The API checks current status/roles/session validity on every protected request. The UI also checks every minute and on focus; deactivation revokes all target sessions. Logout revokes the current session. See [authentication and user administration](docs/AUTHENTICATION.md) for endpoints and configuration.
-
-## Proposed architecture and request journey
-
-```mermaid
-flowchart LR
-    Browser[React frontend] -->|Authenticated API requests| API[NestJS API]
-    API --> Auth[JWT guard and PO policy]
-    API --> PDF[PDF.js extraction and validation]
-    API -->|AWS SDK| S3[Private S3-compatible storage]
-    API --> Prisma[Prisma]
-    Prisma --> Postgres[(PostgreSQL)]
-    Contracts[Shared Zod contracts and domain rules] -.-> Browser
-    Contracts -.-> API
-```
-
-The current manual-entry flow creates a blank draft, lets its creator save edits, and submits the saved content after server-side validation. Submission stores an immutable snapshot and history event in the same transaction. An approver sees submitted POs in Pending review and can approve another creator's PO; decisions are checked again inside the write transaction.
-
-The Creator upload flow stores the original PDF privately, extracts positioned text with PDF.js, and returns candidate fields with warnings for missing values, mismatched totals, and likely duplicate PO numbers. Creators review and edit the values before saving or submitting. Approvers with access to a PO can open its original PDF. Image-only documents fall back to manual entry; OCR, rejection/resubmission, and history display remain planned.
-
-## Samples and project records
-
-The four supplied PO fixtures live in [`samples/`](samples/). The private assessment brief is excluded from version control. Other PDFs are ignored by default, with only the four sample paths explicitly allowed.
-
-### Demo seeds
-
-The seed script has created these five local accounts:
-
-| Username    | Roles              |
-| ----------- | ------------------ |
-| `creator1`  | Creator            |
-| `creator2`  | Creator            |
-| `approver1` | Approver           |
-| `lead1`     | Creator + Approver |
-| `admin1`    | Admin              |
-
-Sign in using a seeded username and the private root `.env` value `SEED_PASSWORD`. Passwords are stored as individually salted bcrypt hashes and never published. Six synthetic POs have three items each, split across creator1, creator2, and lead1, covering all four states, a total mismatch, a rejection reason, and an own-PO decision scenario. Their PDF attachments reuse the supplied samples and do not match the synthetic field values; this is demo data, not PDF extraction output. See [seed data and setup](docs/SEED_DATA.md) for details.
-
-- [Build log](BUILD_LOG.md): significant decisions, problems, fixes, and verification evidence.
-- [AI session instructions](ai-session/README.md): location and handling for the later full conversation export.
-
-The conversation export remains pending. Raw exports are ignored until reviewed for publication; the transcript may contain private details from reading the brief. The workspace was scaffolded directly without a starter application template.
-
-## Verification so far
-
-- Strict peer-dependency resolution succeeded for the proposed library versions in a temporary folder outside this repository.
-- PostgreSQL authenticated TCP access and the reported 17.12 version were checked.
-- AWS SDK v3 upload/download and a presigned GET succeeded against RustFS; an unsigned object GET was denied. The temporary check object was removed.
-- Compose configuration, the names-only environment example, local environment file permissions, and overwrite protection were checked.
-- The workspace TypeScript checks and production build pass. `pnpm db:setup` applied the fifth manual-entry migration without a reset; seeding created 0 new users and POs and preserved all existing records.
-- `pnpm db:setup` created five users, six POs, 18 line items, four submission snapshots, 12 history events, and six private sample-PDF objects.
-- Live anonymous health requests returned 200 with dependencies up, 503 with Postgres stopped, 200 after recovery, 503 with object storage stopped, and 200 after recovery. Both services were restored.
-
-Vitest suites are scaffolded; a complete passing run, automated database business-rule coverage, and a separate fresh-database setup replay remain pending. PO routes recheck role, ownership, and state through `apps/api/src/purchase-orders/purchase-order.policy.ts`. Local login instructions and session/user-management behavior are in [authentication](docs/AUTHENTICATION.md). The live URL, deployed demo credentials, supported extraction levels, and remaining application limitations will be documented as those features become available.
+See [testing notes](docs/TESTING.md) for recorded results and the remaining acceptance matrix, and [submission review](docs/SUBMISSION_REVIEW.md) for the detailed gap analysis. The review distinguishes local source behavior from the deployed version.

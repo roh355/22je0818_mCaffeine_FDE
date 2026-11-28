@@ -1,6 +1,6 @@
-# Architecture and library plan
+# Architecture and library notes
 
-Updated 2026-11-28 following the user's preferences. The React/NestJS workspace, shared packages, public health API/screen, and initial Prisma schema/migrations exist. Login/logout, account-status enforcement, and Admin Users are implemented. PO workflow endpoints and PDF extraction remain planned.
+This document preserves the initial architecture decisions and library rationale. The design has since been implemented and extended; use the root [README](../README.md), [project structure](PROJECT_STRUCTURE.md), and [data model](DATA_MODEL.md) for current capabilities and limitations. The application uses the React/NestJS workspace, shared packages, Prisma/PostgreSQL, private S3-compatible storage, authentication, Admin user management, PO workflow, and PDF.js extraction.
 
 ## Structure and responsibilities
 
@@ -65,13 +65,13 @@ Use a random opaque refresh token with only its cryptographic digest stored in a
 
 Register the JWT authentication guard globally via `APP_GUARD`; use an explicit public decorator for login and health. It attaches a trusted actor to the request after checking current account/session state. Routes then use the implemented `@Roles('CREATOR')` or `@Roles('APPROVER')` decorator and `RolesGuard`. Business routes must declare a role; global authentication must protect routes by default.
 
-`PurchaseOrderPolicy` evaluates ownership and current state. Store roles as a PostgreSQL enum array on `users` so Creator+Approver grants both workspaces. Admin grants read access to all POs; it does not grant approval or bypass the own-PO restriction. Keep workflow-state failures distinguishable from permission failures. Authentication and Admin Users are implemented; PO route wiring remains pending. See [authentication](AUTHENTICATION.md) for exact session, status, and self-edit behavior.
+`PurchaseOrderPolicy` evaluates ownership and current state. Store roles as a PostgreSQL enum array on `users` so Creator+Approver grants both workspaces. Admin grants read access to non-draft POs; it does not grant approval or bypass the own-PO restriction. Keep workflow-state failures distinguishable from permission failures. Authentication, Admin Users, and PO routes are implemented. See [authentication](AUTHENTICATION.md) for session, status, and self-edit behavior.
 
 | Operation                        | Required conditions                                                                   |
 | -------------------------------- | ------------------------------------------------------------------------------------- |
 | Create                           | Creator capability; creator ID always comes from authenticated actor                  |
 | Read own PO                      | Creator capability and matching creator ID                                            |
-| Read all POs                     | Admin role                                                                            |
+| Read all non-draft POs           | Admin role                                                                            |
 | Approval inbox/read for decision | Approver capability and SUBMITTED status                                              |
 | Reviewed PO                      | Approver capability, currently APPROVED/REJECTED, with a decision event by this actor |
 | Edit                             | Creator capability, own PO, DRAFT or REJECTED                                         |
@@ -103,7 +103,7 @@ Recognize label/date/currency variants. Partial extraction needs missing-field w
 
 Upload returns a populated review preview before persistence. A duplicate PO number leaves all extracted values visible, with persistent field help and saving/submission blocked until corrected. An availability response exposes no existing record details; the database's unique constraint still handles races. The future form offers Save draft or Submit: direct Submit creates and submits in one atomic transaction, with no separate draft-save click. The preview/PO endpoints and UI remain planned; shared duplicate contracts and seed transactions provide their foundations.
 
-OCR remains a later product decision. A possible extension uses rendered page images with Tesseract.js; it needs image rendering, memory/time limits, and the same validation/review of uncertain output.
+OCR fallback now uses PDF.js page rendering, `@napi-rs/canvas`, and Tesseract.js with a bundled English model. It runs after unusable embedded text, keeps word positions for field/table parsing, and returns editable results with review warnings. Rendering, concurrency, and OCR execution time are bounded; the same PO validation applies before submission. See local development for limits and regression coverage.
 
 ## Visual direction
 

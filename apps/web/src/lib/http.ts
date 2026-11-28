@@ -12,17 +12,20 @@ export class ApiError extends Error {
   }
 }
 
-export async function rawRequest(path: string, options: RequestInit = {}) {
+type RequestOptions = RequestInit & { timeoutMs?: number };
+
+export async function rawRequest(path: string, options: RequestOptions = {}) {
   let response: Response;
+  const { timeoutMs = 15_000, ...requestOptions } = options;
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
-      ...options,
+      ...requestOptions,
       credentials: 'include',
       cache: 'no-store',
       signal: options.signal
-        ? AbortSignal.any([options.signal, AbortSignal.timeout(15_000)])
-        : AbortSignal.timeout(15_000),
+        ? AbortSignal.any([options.signal, AbortSignal.timeout(timeoutMs)])
+        : AbortSignal.timeout(timeoutMs),
       headers: {
         ...(options.body && !isFormData ? { 'Content-Type': 'application/json' } : {}),
         ...options.headers,
@@ -95,7 +98,7 @@ export function refreshAuthentication() {
   return pendingRefresh;
 }
 
-export async function apiRequest(path: string, options: RequestInit = {}) {
+export async function apiRequest(path: string, options: RequestOptions = {}) {
   try {
     return await rawRequest(path, options);
   } catch (error) {

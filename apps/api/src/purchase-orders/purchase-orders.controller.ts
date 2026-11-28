@@ -14,7 +14,11 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { poDraftInputSchema, purchaseOrderListQuerySchema } from '@po/contracts';
+import {
+  poDraftInputSchema,
+  purchaseOrderListQuerySchema,
+  rejectionInputSchema,
+} from '@po/contracts';
 import { Roles } from '../auth/roles.decorator.js';
 import type { AuthenticatedRequest } from '../auth/principal.js';
 import { parseInput } from '../common/parse-input.js';
@@ -34,6 +38,11 @@ export class PurchaseOrdersController {
   @Get()
   list(@Req() request: AuthenticatedRequest, @Query() query: unknown) {
     return this.purchaseOrders.list(request.user!, parseInput(purchaseOrderListQuerySchema, query));
+  }
+
+  @Get('openai-fallback')
+  openAiFallbackStatus() {
+    return { enabled: this.purchaseOrders.isOpenAiFallbackEnabled() };
   }
 
   @Post()
@@ -69,11 +78,19 @@ export class PurchaseOrdersController {
     return this.purchaseOrders.uploadPdf(request.user!, id, file);
   }
 
-  @Get(':id/file')
-  async getPdf(
+  @Post(':id/fix-extraction')
+  @Roles('CREATOR')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
+  fixExtractionWithOpenAi(
     @Req() request: AuthenticatedRequest,
     @Param('id', purchaseOrderIdPipe) id: string,
+    @UploadedFile() file?: { originalname: string; buffer: Buffer },
   ) {
+    return this.purchaseOrders.fixExtractionWithOpenAi(request.user!, id, file);
+  }
+
+  @Get(':id/file')
+  async getPdf(@Req() request: AuthenticatedRequest, @Param('id', purchaseOrderIdPipe) id: string) {
     const file = await this.purchaseOrders.getPdf(request.user!, id);
     return new StreamableFile(file.buffer, {
       type: 'application/pdf',
@@ -91,5 +108,16 @@ export class PurchaseOrdersController {
   @Roles('APPROVER')
   approve(@Req() request: AuthenticatedRequest, @Param('id', purchaseOrderIdPipe) id: string) {
     return this.purchaseOrders.approve(request.user!, id);
+  }
+
+  @Post(':id/reject')
+  @Roles('APPROVER')
+  reject(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', purchaseOrderIdPipe) id: string,
+    @Body() body: unknown,
+  ) {
+    const { reason } = parseInput(rejectionInputSchema, body);
+    return this.purchaseOrders.reject(request.user!, id, reason);
   }
 }

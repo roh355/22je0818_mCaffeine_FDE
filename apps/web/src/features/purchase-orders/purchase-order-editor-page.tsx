@@ -1,11 +1,24 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, History, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  History,
+  Pencil,
+  Plus,
+  Send,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PoAction, PoDraftInput, PoStatus } from '@po/contracts';
+import { DatePicker } from '../../components/date-picker.js';
 import { useAuth } from '../auth/auth-context.js';
-import { API_BASE_URL, apiRequest, ApiError, errorMessage } from '../../lib/http.js';
+import { API_BASE_URL, apiRequest, ApiError } from '../../lib/http.js';
 import { formatPoDate, formatPoMoney } from './po-format.js';
+import { backendSuccessMessage, failureToastMessages, useToast } from '../../components/toast.js';
 
 interface PurchaseOrder extends PoDraftInput {
   id: string;
@@ -14,7 +27,7 @@ interface PurchaseOrder extends PoDraftInput {
   items: (PoDraftInput['items'][number] & { id: string; lineTotal: string })[];
   createdBy: { username: string; displayName: string };
   extractionStatus: 'PENDING' | 'EXTRACTED' | 'UNREADABLE' | 'FAILED';
-  extractionMethod: 'TEXT_LAYER' | 'MANUAL' | 'OCR';
+  extractionMethod: 'TEXT_LAYER' | 'MANUAL' | 'OCR' | 'OPENAI';
   extractionPreview: PdfExtractionPreview | null;
   originalFile: { filename: string; sizeBytes: number; uploadedAt: string } | null;
   actions: PurchaseOrderAction[];
@@ -51,7 +64,7 @@ interface PurchaseOrderSnapshot {
 
 interface PdfExtractionPreview {
   status: 'EXTRACTED' | 'UNREADABLE';
-  method: 'TEXT_LAYER' | 'MANUAL';
+  method: 'TEXT_LAYER' | 'MANUAL' | 'OCR' | 'OPENAI';
   fields: PoDraftInput;
   warnings: string[];
   pageCount: number;
@@ -78,26 +91,77 @@ const actionLabels: Record<PoAction, string> = {
   APPROVED: 'Approved',
   REJECTED: 'Rejected',
 };
+const statusIcons = {
+  DRAFT: Pencil,
+  SUBMITTED: Send,
+  APPROVED: Check,
+  REJECTED: X,
+};
 const statusLabels: Record<PoStatus, string> = {
   DRAFT: 'Draft',
   SUBMITTED: 'Submitted',
   APPROVED: 'Approved',
   REJECTED: 'Rejected',
 };
+function decimalToPaise(value: string): bigint | null {
+  const normalized = value.trim();
+  if (!/^\d{1,12}(?:\.\d{1,2})?$/.test(normalized)) return null;
+  const [whole = '0', fraction = ''] = normalized.split('.');
+  return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));
+}
+function calculateLineAmountPaise(item: PoDraftInput['items'][number]): bigint | null {
+  const quantityText = item.quantity.trim();
+  if (!/^\d{1,14}(?:\.\d{1,4})?$/.test(quantityText)) return null;
+  const [whole = '0', fraction = ''] = quantityText.split('.');
+  const quantityUnits = BigInt(whole) * 10_000n + BigInt(fraction.padEnd(4, '0'));
+  const unitPricePaise = decimalToPaise(item.unitPrice);
+  if (quantityUnits <= 0n || unitPricePaise === null || unitPricePaise <= 0n) return null;
+  return (quantityUnits * unitPricePaise + 5_000n) / 10_000n;
+}
+function formatPaise(value: bigint | null) {
+  if (value === null) return '—';
+  return formatPoMoney(`${value / 100n}.${(value % 100n).toString().padStart(2, '0')}`);
+}
 const toDraft = (po: PurchaseOrder): PoDraftInput => ({
   poNumber: po.poNumber,
   poDate: po.poDate,
   vendorName: po.vendorName,
   documentTotal: po.documentTotal,
-  items: po.items.length
-    ? po.items.map(({ sku, description, quantity, unitPrice }) => ({
-        sku,
-        description,
-        quantity,
-        unitPrice,
-      }))
-    : [blankItem()],
+  items: po.items.map(({ sku, description, quantity, unitPrice }) => ({
+    sku,
+    description,
+    quantity,
+    unitPrice,
+  })),
 });
+function confirmPurchaseOrderStatus(
+  response: unknown,
+  status: PoStatus,
+  id?: string,
+): PurchaseOrder {
+  if (
+    response &&
+    typeof response === 'object' &&
+    'id' in response &&
+    'status' in response &&
+    typeof response.id === 'string' &&
+    response.status === status &&
+    (!id || response.id === id)
+  )
+    return response as PurchaseOrder;
+  throw new Error(`The server did not confirm that the purchase order is ${status.toLowerCase()}.`);
+}
+
+function confirmCreatedDraft(response: unknown, username: string): PurchaseOrder {
+  const order = confirmPurchaseOrderStatus(response, 'DRAFT');
+  const hasCreatedAction = order.actions?.some(
+    (action) => action.action === 'CREATED' && action.toStatus === 'DRAFT',
+  );
+  if (order.createdBy?.username !== username || !hasCreatedAction)
+    throw new Error('The server did not confirm that the draft was created.');
+  return order;
+}
+
 function formatActionTime(value: string) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(
     new Date(value),
@@ -110,32 +174,48 @@ function formatSnapshotMoney(value: string | undefined) {
   const fraction = (paise % 100n).toString().padStart(2, '0');
   return formatPoMoney(`${whole}.${fraction}`);
 }
-const failureMessage = (failure: unknown) => {
-  if (failure instanceof ApiError && failure.fields)
-    return `${failure.message} ${Object.values(failure.fields).join(' ')}`;
-  return errorMessage(failure);
-};
-
 export function PurchaseOrderEditorPage() {
   const { id } = useParams();
   const { session } = useAuth();
+  const toast = useToast();
   const isNew = id === 'new';
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<PoDraftInput>(blankDraft);
+  const [rejectionReason, setRejectionReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [uploadingPdf, setUploadingPdf] = useState(false);
+  const [fixingPdf, setFixingPdf] = useState(false);
+  const [selectedPdf, setSelectedPdf] = useState<File | null>(null);
+  const [uploadErrors, setUploadErrors] = useState<string[]>([]);
   const [extractionPreview, setExtractionPreview] = useState<PdfExtractionPreview | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [createFailed, setCreateFailed] = useState(false);
+  const createStarted = useRef(false);
   const canCreate = session?.user.roles.includes('CREATOR') ?? false;
+  const openAiFallback = useQuery({
+    queryKey: ['openai-fallback'],
+    queryFn: async () =>
+      (await apiRequest('/api/purchase-orders/openai-fallback')) as { enabled: boolean },
+    enabled: canCreate && !!id && !isNew,
+    retry: false,
+  });
   const query = useQuery({
     queryKey: ['purchase-order', id],
     queryFn: async () => (await apiRequest(`/api/purchase-orders/${id}`)) as PurchaseOrder,
     enabled: !!id && !isNew,
+    // A missing or inaccessible PO is a final 4xx response, not a transient failure.
+    retry: (failureCount, failure) =>
+      failureCount < 2 &&
+      (!(failure instanceof ApiError) || failure.status === 0 || failure.status >= 500),
   });
+  useEffect(() => {
+    if (query.error) toast.showMany(failureToastMessages(query.error), 'error');
+  }, [query.error, toast.showMany]);
   const order = query.data;
+  const currentStatus = order?.status ?? 'DRAFT';
+  const StatusIcon = statusIcons[currentStatus];
   const editable =
     canCreate &&
     (!order || order.status === 'DRAFT' || order.status === 'REJECTED') &&
@@ -148,14 +228,28 @@ export function PurchaseOrderEditorPage() {
 
   useEffect(() => {
     if (order) {
-      setDraft(toDraft(order));
+      const savedDraft = toDraft(order);
+      const hasSavedFields =
+        Boolean(order.poNumber || order.poDate || order.vendorName || order.documentTotal) ||
+        order.items.length > 0;
+      setDraft(
+        hasSavedFields || !order.extractionPreview ? savedDraft : order.extractionPreview.fields,
+      );
       setExtractionPreview(order.extractionPreview);
     }
   }, [order?.id]);
 
   function update<K extends keyof PoDraftInput>(key: K, value: PoDraftInput[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
-    setSaved(false);
+    setFieldErrors((current) => {
+      if (key === 'items')
+        return Object.fromEntries(
+          Object.entries(current).filter(([field]) => !field.startsWith('items')),
+        );
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
   }
 
   function updateItem(index: number, key: keyof PoDraftInput['items'][number], value: string) {
@@ -165,96 +259,219 @@ export function PurchaseOrderEditorPage() {
         itemIndex === index ? { ...item, [key]: value } : item,
       ),
     }));
-    setSaved(false);
+    setFieldErrors((current) => {
+      const next = { ...current };
+      delete next[`items.${index}.${key}`];
+      delete next.items;
+      return next;
+    });
+  }
+
+  function reportFailure(failure: unknown) {
+    toast.showMany(failureToastMessages(failure), 'error');
+    setFieldErrors(failure instanceof ApiError ? (failure.fields ?? {}) : {});
+  }
+
+  function renderFieldError(path: string) {
+    const message = fieldErrors[path];
+    return message ? (
+      <small className="po-field-error sr-only" id={`po-field-error-${path.replaceAll('.', '-')}`}>
+        {message}
+      </small>
+    ) : null;
   }
 
   async function createBlank() {
     setBusy(true);
-    setError(null);
+    setCreateFailed(false);
     try {
-      const created = (await apiRequest('/api/purchase-orders', { method: 'POST' })) as {
-        id: string;
-      };
+      const response = await apiRequest('/api/purchase-orders', { method: 'POST' });
+      const created = confirmCreatedDraft(response, session?.user.username ?? '');
       await queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
+      toast.show(backendSuccessMessage(response, 'Draft created.'), 'success');
       navigate(`/purchase-orders/${created.id}`, { replace: true });
     } catch (failure) {
-      setError(failureMessage(failure));
+      setCreateFailed(true);
+      reportFailure(failure);
     } finally {
       setBusy(false);
     }
   }
 
+  useEffect(() => {
+    if (!isNew || createStarted.current) return;
+    createStarted.current = true;
+    void createBlank();
+  }, [isNew]);
+
   async function persistDraft() {
     if (!id || isNew) throw new Error('Create a blank PO first.');
-    const result = (await apiRequest(`/api/purchase-orders/${id}`, {
+    const response = await apiRequest(`/api/purchase-orders/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(draft),
-    })) as PurchaseOrder;
+    });
+    const result = confirmPurchaseOrderStatus(
+      response,
+      order?.status === 'REJECTED' ? 'REJECTED' : 'DRAFT',
+      id,
+    );
     setDraft(toDraft(result));
     await queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
     await queryClient.invalidateQueries({ queryKey: ['purchase-order', id] });
-    setSaved(true);
     return result;
   }
 
   async function uploadPdf(file: File) {
     if (!id || isNew) return;
     setUploadingPdf(true);
-    setError(null);
+    setUploadErrors([]);
     const body = new FormData();
     body.append('file', file);
     try {
       const result = (await apiRequest(`/api/purchase-orders/${id}/upload`, {
         method: 'POST',
         body,
+        timeoutMs: 120_000,
       })) as { purchaseOrder: PurchaseOrder; extraction: PdfExtractionPreview };
+      if (
+        result.purchaseOrder.id !== id ||
+        !result.purchaseOrder.originalFile ||
+        result.purchaseOrder.extractionStatus !== result.extraction.status
+      )
+        throw new Error('The server did not confirm that the PDF was attached.');
       setExtractionPreview(result.extraction);
+      setUploadErrors([]);
+      setDraft({ ...result.extraction.fields });
+      setFieldErrors({});
       queryClient.setQueryData(['purchase-order', id], result.purchaseOrder);
       await queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
+      toast.show(
+        backendSuccessMessage(
+          result,
+          result.extraction.status === 'EXTRACTED'
+            ? result.extraction.method === 'OCR'
+              ? 'PDF read using OCR. Review the extracted details.'
+              : 'PDF uploaded and text extracted.'
+            : 'PDF uploaded, but no readable text was found. Fill in the PO details manually.',
+        ),
+        result.extraction.status === 'EXTRACTED' ? 'success' : 'info',
+      );
     } catch (failure) {
-      setError(failureMessage(failure));
+      setUploadErrors(failureToastMessages(failure));
+      reportFailure(failure);
     } finally {
       setUploadingPdf(false);
     }
   }
 
-  function applyExtraction() {
-    if (!extractionPreview) return;
-    setDraft({
-      ...extractionPreview.fields,
-      items: extractionPreview.fields.items.length ? extractionPreview.fields.items : [blankItem()],
-    });
-    setSaved(false);
+  async function fixExtractionWithOpenAi() {
+    if (!id || isNew || (!selectedPdf && !order?.originalFile) || !openAiFallback.data?.enabled)
+      return;
+    setFixingPdf(true);
+    setUploadErrors([]);
+    const body = new FormData();
+    if (selectedPdf) body.append('file', selectedPdf);
+    try {
+      const result = (await apiRequest(`/api/purchase-orders/${id}/fix-extraction`, {
+        method: 'POST',
+        body,
+        timeoutMs: 90_000,
+      })) as { purchaseOrder: PurchaseOrder; extraction: PdfExtractionPreview };
+      if (
+        result.purchaseOrder.id !== id ||
+        !result.purchaseOrder.originalFile ||
+        result.purchaseOrder.extractionMethod !== 'OPENAI' ||
+        result.extraction.method !== 'OPENAI'
+      )
+        throw new Error('The server did not confirm the OpenAI extraction.');
+      setExtractionPreview(result.extraction);
+      setDraft({ ...result.extraction.fields });
+      setFieldErrors({});
+      queryClient.setQueryData(['purchase-order', id], result.purchaseOrder);
+      await queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
+      toast.show(
+        result.extraction.status === 'EXTRACTED'
+          ? 'OpenAI extracted a draft. Review every field against the PDF.'
+          : 'OpenAI could not find PO details. Fill in the form manually.',
+        result.extraction.status === 'EXTRACTED' ? 'success' : 'info',
+      );
+    } catch (failure) {
+      setUploadErrors(failureToastMessages(failure));
+      reportFailure(failure);
+    } finally {
+      setFixingPdf(false);
+    }
   }
+
+  const canFixPdf = Boolean(
+    openAiFallback.data?.enabled &&
+    (selectedPdf || order?.originalFile) &&
+    extractionPreview?.method !== 'OPENAI',
+  );
+  const fixButton = () =>
+    canFixPdf ? (
+      <button
+        className="button"
+        type="button"
+        aria-label="Fix extraction using OpenAI"
+        disabled={fixingPdf || uploadingPdf || busy}
+        onClick={() => void fixExtractionWithOpenAi()}
+      >
+        <Sparkles size={14} aria-hidden="true" />
+        {fixingPdf ? 'Fixing…' : 'Fix'}
+      </button>
+    ) : null;
 
   const pdfHref = id && !isNew ? `${API_BASE_URL}/api/purchase-orders/${id}/file` : '';
 
   async function save(event?: FormEvent) {
     event?.preventDefault();
-    if (uploadingPdf) return;
+    if (uploadingPdf || fixingPdf) return;
     setBusy(true);
-    setError(null);
     try {
-      await persistDraft();
+      const result = await persistDraft();
+      toast.show(backendSuccessMessage(result, 'Draft saved.'), 'success');
     } catch (failure) {
-      setError(failureMessage(failure));
+      reportFailure(failure);
     } finally {
       setBusy(false);
     }
   }
 
   async function submit() {
-    if (!id || isNew || uploadingPdf) return;
+    if (!id || isNew || uploadingPdf || fixingPdf) return;
+    const lineAmounts = draft.items.map(calculateLineAmountPaise);
+    const documentTotalPaise = decimalToPaise(draft.documentTotal);
+    if (
+      lineAmounts.length > 0 &&
+      documentTotalPaise !== null &&
+      lineAmounts.every((amount) => amount !== null)
+    ) {
+      const lineItemsTotalPaise = lineAmounts.reduce((total, amount) => total + amount!, 0n);
+      const difference = lineItemsTotalPaise - documentTotalPaise;
+      if (difference > 100n || difference < -100n) {
+        setFieldErrors((current) => ({
+          ...current,
+          documentTotal: 'Adjust the PO total or line items.',
+        }));
+        toast.show('The line item amounts must match the PO total within ₹1.', 'error');
+        return;
+      }
+    }
     setBusy(true);
-    setError(null);
     try {
       await persistDraft();
-      await apiRequest(`/api/purchase-orders/${id}/submit`, { method: 'POST' });
+      const response = await apiRequest(`/api/purchase-orders/${id}/submit`, { method: 'POST' });
+      confirmPurchaseOrderStatus(response, 'SUBMITTED', id);
+      toast.show(
+        backendSuccessMessage(response, 'Purchase order submitted for review.'),
+        'success',
+      );
       await queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
       await queryClient.invalidateQueries({ queryKey: ['purchase-order', id] });
       navigate('/', { replace: true });
     } catch (failure) {
-      setError(failureMessage(failure));
+      reportFailure(failure);
     } finally {
       setBusy(false);
     }
@@ -263,14 +480,35 @@ export function PurchaseOrderEditorPage() {
   async function approve() {
     if (!id || isNew) return;
     setDecisionBusy(true);
-    setError(null);
     try {
-      await apiRequest(`/api/purchase-orders/${id}/approve`, { method: 'POST' });
+      const response = await apiRequest(`/api/purchase-orders/${id}/approve`, { method: 'POST' });
+      confirmPurchaseOrderStatus(response, 'APPROVED', id);
+      toast.show(backendSuccessMessage(response, 'Purchase order approved.'), 'success');
       await queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
       await queryClient.invalidateQueries({ queryKey: ['purchase-order', id] });
       navigate('/', { replace: true });
     } catch (failure) {
-      setError(failureMessage(failure));
+      reportFailure(failure);
+    } finally {
+      setDecisionBusy(false);
+    }
+  }
+
+  async function reject() {
+    if (!id || isNew || !rejectionReason.trim()) return;
+    setDecisionBusy(true);
+    try {
+      const response = await apiRequest(`/api/purchase-orders/${id}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: rejectionReason.trim() }),
+      });
+      confirmPurchaseOrderStatus(response, 'REJECTED', id);
+      toast.show(backendSuccessMessage(response, 'Purchase order rejected.'), 'success');
+      await queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
+      await queryClient.invalidateQueries({ queryKey: ['purchase-order', id] });
+      navigate('/', { replace: true });
+    } catch (failure) {
+      reportFailure(failure);
     } finally {
       setDecisionBusy(false);
     }
@@ -282,29 +520,20 @@ export function PurchaseOrderEditorPage() {
         <Link className="back-link" to="/">
           <ArrowLeft size={14} /> Workspace
         </Link>
-        <div className="page-kicker">
-          <span className="tiny-square" /> PURCHASE ORDER / NEW
-        </div>
-        <div className="page-heading">
-          <div>
-            <h1>Start a blank PO.</h1>
-            <p>Create a draft, then add the PO details and line items.</p>
-          </div>
-        </div>
-        {error && (
-          <p className="po-error" role="alert">
-            {error}
-          </p>
-        )}
-        <section className="health-panel start-draft-panel">
-          <p>This manual entry form does not need an uploaded PDF.</p>
-          <button
-            className="button primary fit-content"
-            disabled={!canCreate || busy}
-            onClick={() => void createBlank()}
-          >
-            {busy ? 'Creating draft…' : 'Create blank draft'}
-          </button>
+        <section
+          className="health-panel start-draft-panel"
+          role={createFailed ? undefined : 'status'}
+        >
+          {!createFailed && <p>Opening a blank purchase order…</p>}
+          {createFailed && canCreate && (
+            <button
+              className="button primary fit-content"
+              disabled={busy}
+              onClick={() => void createBlank()}
+            >
+              {busy ? 'Creating draft…' : 'Try again'}
+            </button>
+          )}
         </section>
       </main>
     );
@@ -328,12 +557,11 @@ export function PurchaseOrderEditorPage() {
         ? 'There isn’t a purchase order available at this address. Check the link or return to the list.'
         : status === 400
           ? 'The PO address is not valid. Return to the list and open the purchase order again.'
-          : errorMessage(query.error);
+          : 'The purchase order could not be loaded. Return to the list and try again.';
 
     return (
       <main className="po-main po-load-error-main">
-        <section className="po-load-error" role="alert">
-          <span className="page-kicker">PURCHASE ORDER</span>
+        <section className="po-load-error">
           <h1>{title}</h1>
           <p>{description}</p>
           <Link className="button fit-content" to="/">
@@ -349,19 +577,18 @@ export function PurchaseOrderEditorPage() {
       <Link className="back-link" to="/">
         <ArrowLeft size={14} /> Workspace
       </Link>
-      <div className="page-kicker">
-        <span className="tiny-square" /> PURCHASE ORDER / {order?.status ?? 'DRAFT'}
-      </div>
       <div className="page-heading">
-        <div>
-          <h1>{draft.poNumber || 'Untitled purchase order'}</h1>
-          <p>Enter the details shown on the purchase order.</p>
-        </div>
-        <span className={`po-state ${order?.status.toLowerCase() ?? 'draft'}`}>
-          {order?.status ?? 'DRAFT'}
+        {draft.poNumber && (
+          <div>
+            <h1>{draft.poNumber}</h1>
+          </div>
+        )}
+        <span className={`po-state ${currentStatus.toLowerCase()}`}>
+          <StatusIcon size={12} aria-hidden="true" />
+          {currentStatus}
         </span>
       </div>
-      {order ? (
+      {order && !editable ? (
         <details className="po-history">
           <summary>
             <History size={15} aria-hidden="true" />
@@ -423,7 +650,7 @@ export function PurchaseOrderEditorPage() {
                               </tr>
                             </thead>
                             <tbody>
-                              {action.snapshot.items.map((item) => (
+                              {(action.snapshot.items ?? []).map((item) => (
                                 <tr key={item.position}>
                                   <td>
                                     <strong>{item.description || '—'}</strong>
@@ -440,7 +667,9 @@ export function PurchaseOrderEditorPage() {
                       </div>
                     </details>
                   ) : (
-                    <span className="po-history-no-snapshot">No saved snapshot for this action</span>
+                    <span className="po-history-no-snapshot">
+                      No saved snapshot for this action
+                    </span>
                   )}
                 </li>
               ))}
@@ -450,16 +679,6 @@ export function PurchaseOrderEditorPage() {
           )}
         </details>
       ) : null}
-      {error && (
-        <p className="po-error" role="alert">
-          {error}
-        </p>
-      )}
-      {saved && (
-        <p className="po-saved" role="status">
-          Draft saved.
-        </p>
-      )}
       {!editable ? (
         <section className="health-panel po-review-panel">
           <div className="review-details">
@@ -528,7 +747,7 @@ export function PurchaseOrderEditorPage() {
                 </table>
               </div>
             ) : (
-              <p className="muted small">No line items recorded.</p>
+              <p className="muted small">Line items not checked. No line items were recorded.</p>
             )}
           </div>
           {order?.originalFile && (
@@ -537,25 +756,44 @@ export function PurchaseOrderEditorPage() {
               <iframe title="Uploaded purchase order PDF" src={pdfHref} />
             </details>
           )}
-          <div className="review-actions">
-            <span className="muted small">Submitted PO content is locked.</span>
-            {canApprove && (
-              <button
-                className="button primary"
-                disabled={decisionBusy}
-                onClick={() => void approve()}
-              >
-                {decisionBusy ? 'Approving…' : 'Approve purchase order'}
-              </button>
-            )}
-          </div>
+          {canApprove && (
+            <div className="review-actions">
+              <div className="review-decision">
+                <label>
+                  Reason for rejection
+                  <textarea
+                    value={rejectionReason}
+                    maxLength={2000}
+                    onChange={(event) => setRejectionReason(event.target.value)}
+                    placeholder="Explain what needs to be corrected"
+                  />
+                </label>
+                <div className="inline-actions">
+                  <button
+                    className="button"
+                    disabled={decisionBusy || !rejectionReason.trim()}
+                    onClick={() => void reject()}
+                  >
+                    {decisionBusy ? 'Saving…' : 'Reject with reason'}
+                  </button>
+                  <button
+                    className="button primary"
+                    disabled={decisionBusy}
+                    onClick={() => void approve()}
+                  >
+                    {decisionBusy ? 'Saving…' : 'Approve purchase order'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </section>
       ) : (
         <form className="po-editor" onSubmit={(event) => void save(event)}>
           <section className="health-panel editor-section po-upload-section">
             <div className="editor-heading">
               <span className="eyebrow">SOURCE PDF</span>
-              <span>Text layer extraction · up to 5 MiB</span>
+              <span>PDF extraction + OCR · up to 5 MiB</span>
             </div>
             {order?.originalFile ? (
               <div className="po-uploaded-file">
@@ -570,32 +808,60 @@ export function PurchaseOrderEditorPage() {
                 <input
                   type="file"
                   accept="application/pdf,.pdf"
-                  disabled={uploadingPdf || busy}
+                  disabled={uploadingPdf || fixingPdf || busy}
                   onChange={(event) => {
                     const file = event.currentTarget.files?.[0];
-                    if (file) void uploadPdf(file);
+                    if (file) {
+                      setSelectedPdf(file);
+                      void uploadPdf(file);
+                    }
                     event.currentTarget.value = '';
                   }}
                 />
-                <span className="muted small">
-                  {uploadingPdf
-                    ? 'Uploading and reading PDF…'
-                    : 'Select a PDF to extract details into a reviewable draft.'}
-                </span>
+                {uploadingPdf && (
+                  <span className="muted small">
+                    Reading PDF… Scanned pages may take up to 90 seconds.
+                  </span>
+                )}
               </label>
             )}
+            {uploadErrors.length > 0 && (
+              <div className="po-upload-error" role="alert">
+                <strong>PDF upload failed</strong>
+                <ul>
+                  {uploadErrors.map((message) => (
+                    <li key={message}>{message}</li>
+                  ))}
+                </ul>
+                {fixButton()}
+              </div>
+            )}
             {extractionPreview && (
-              <div className="po-extraction-preview" role="status">
+              <div
+                className={`po-extraction-preview${extractionPreview.warnings.length ? ' has-warnings' : ''}`}
+                role={extractionPreview.warnings.length ? 'alert' : 'status'}
+              >
                 <div>
                   <strong>
-                    {extractionPreview.status === 'EXTRACTED'
-                      ? 'Text layer read'
-                      : 'No readable text layer'}
+                    {extractionPreview.method === 'OPENAI'
+                      ? extractionPreview.status === 'EXTRACTED'
+                        ? 'OpenAI extraction'
+                        : 'No usable PO details found'
+                      : extractionPreview.status === 'EXTRACTED'
+                        ? extractionPreview.method === 'OCR'
+                          ? 'OCR read'
+                          : 'Text layer read'
+                        : 'No usable PO details found'}
                   </strong>
-                  <span>
-                    {extractionPreview.pageCount} page{extractionPreview.pageCount === 1 ? '' : 's'}{' '}
-                    · {extractionPreview.textCharacterCount.toLocaleString()} characters
-                  </span>
+                  {extractionPreview.method === 'OPENAI' ? (
+                    <span>Review the suggested fields against the PDF</span>
+                  ) : (
+                    <span>
+                      {extractionPreview.pageCount} page
+                      {extractionPreview.pageCount === 1 ? '' : 's'} ·{' '}
+                      {extractionPreview.textCharacterCount.toLocaleString()} characters
+                    </span>
+                  )}
                 </div>
                 {extractionPreview.warnings.length > 0 ? (
                   <ul>
@@ -603,12 +869,11 @@ export function PurchaseOrderEditorPage() {
                       <li key={warning}>{warning}</li>
                     ))}
                   </ul>
-                ) : (
-                  <p>Review the extracted fields and line items before saving.</p>
-                )}
-                <button className="button" type="button" onClick={applyExtraction}>
-                  Apply extracted details
-                </button>
+                ) : null}
+                {!uploadErrors.length &&
+                  (extractionPreview.warnings.length > 0 ||
+                    extractionPreview.status === 'UNREADABLE') &&
+                  fixButton()}
               </div>
             )}
             {order?.originalFile && (
@@ -629,35 +894,51 @@ export function PurchaseOrderEditorPage() {
                 <input
                   value={draft.poNumber}
                   maxLength={100}
+                  aria-invalid={Boolean(fieldErrors.poNumber)}
+                  aria-describedby={fieldErrors.poNumber ? 'po-field-error-poNumber' : undefined}
                   onChange={(event) => update('poNumber', event.target.value)}
                   placeholder="e.g. PO-2026-001"
                 />
+                {renderFieldError('poNumber')}
               </label>
-              <label>
-                Date
-                <input
-                  type="date"
+              <div className="po-date-field">
+                <label htmlFor="po-date">Date</label>
+                <DatePicker
+                  id="po-date"
                   value={draft.poDate}
-                  onChange={(event) => update('poDate', event.target.value)}
+                  invalid={Boolean(fieldErrors.poDate)}
+                  describedBy={fieldErrors.poDate ? 'po-field-error-poDate' : undefined}
+                  onChange={(value) => update('poDate', value)}
                 />
-              </label>
+                {renderFieldError('poDate')}
+              </div>
               <label>
                 Vendor
                 <input
                   value={draft.vendorName}
                   maxLength={255}
+                  aria-invalid={Boolean(fieldErrors.vendorName)}
+                  aria-describedby={
+                    fieldErrors.vendorName ? 'po-field-error-vendorName' : undefined
+                  }
                   onChange={(event) => update('vendorName', event.target.value)}
                   placeholder="Vendor name"
                 />
+                {renderFieldError('vendorName')}
               </label>
               <label>
                 Total (₹)
                 <input
                   inputMode="decimal"
                   value={draft.documentTotal}
+                  aria-invalid={Boolean(fieldErrors.documentTotal)}
+                  aria-describedby={
+                    fieldErrors.documentTotal ? 'po-field-error-documentTotal' : undefined
+                  }
                   onChange={(event) => update('documentTotal', event.target.value)}
                   placeholder="0.00"
                 />
+                {renderFieldError('documentTotal')}
               </label>
             </div>
           </section>
@@ -673,42 +954,75 @@ export function PurchaseOrderEditorPage() {
                   <input
                     value={item.sku}
                     maxLength={100}
+                    aria-invalid={Boolean(fieldErrors[`items.${index}.sku`])}
+                    aria-describedby={
+                      fieldErrors[`items.${index}.sku`]
+                        ? `po-field-error-items-${index}-sku`
+                        : undefined
+                    }
                     onChange={(event) => updateItem(index, 'sku', event.target.value)}
                     placeholder="SKU-01"
                   />
+                  {renderFieldError(`items.${index}.sku`)}
                 </label>
                 <label>
                   Description
                   <input
                     value={item.description}
                     maxLength={2000}
+                    aria-invalid={Boolean(fieldErrors[`items.${index}.description`])}
+                    aria-describedby={
+                      fieldErrors[`items.${index}.description`]
+                        ? `po-field-error-items-${index}-description`
+                        : undefined
+                    }
                     onChange={(event) => updateItem(index, 'description', event.target.value)}
                     placeholder="Product or service"
                   />
+                  {renderFieldError(`items.${index}.description`)}
                 </label>
                 <label>
                   Quantity
                   <input
                     inputMode="decimal"
                     value={item.quantity}
+                    aria-invalid={Boolean(fieldErrors[`items.${index}.quantity`])}
+                    aria-describedby={
+                      fieldErrors[`items.${index}.quantity`]
+                        ? `po-field-error-items-${index}-quantity`
+                        : undefined
+                    }
                     onChange={(event) => updateItem(index, 'quantity', event.target.value)}
                     placeholder="1"
                   />
+                  {renderFieldError(`items.${index}.quantity`)}
                 </label>
                 <label>
                   Unit price (₹)
                   <input
                     inputMode="decimal"
                     value={item.unitPrice}
+                    aria-invalid={Boolean(fieldErrors[`items.${index}.unitPrice`])}
+                    aria-describedby={
+                      fieldErrors[`items.${index}.unitPrice`]
+                        ? `po-field-error-items-${index}-unitPrice`
+                        : undefined
+                    }
                     onChange={(event) => updateItem(index, 'unitPrice', event.target.value)}
                     placeholder="0.00"
                   />
+                  {renderFieldError(`items.${index}.unitPrice`)}
                 </label>
+                <div className="po-item-amount-cell">
+                  <span>Amount (₹)</span>
+                  <output aria-label={`Amount for item ${index + 1}`}>
+                    {formatPaise(calculateLineAmountPaise(item))}
+                  </output>
+                </div>
                 <button
                   className="icon-button"
                   type="button"
                   aria-label={`Remove item ${index + 1}`}
-                  disabled={draft.items.length === 1}
                   onClick={() =>
                     update(
                       'items',
@@ -720,6 +1034,11 @@ export function PurchaseOrderEditorPage() {
                 </button>
               </div>
             ))}
+            {fieldErrors.items && (
+              <p className="po-field-error sr-only" id="po-field-error-items">
+                {fieldErrors.items}
+              </p>
+            )}
             <button
               type="button"
               className="add-item"
@@ -727,19 +1046,24 @@ export function PurchaseOrderEditorPage() {
             >
               <Plus size={14} /> Add line item
             </button>
+            {!draft.items.length && (
+              <p className="po-line-items-not-checked" role="status">
+                Line items not checked. The PO total will not be compared with line items.
+              </p>
+            )}
           </section>
           <p className="po-help">
-            Enter at least one complete line item. The line totals must match the document total
-            within ₹1.
+            When line items are provided, quantities and prices must be positive and their total
+            must match the document total within ₹1.
           </p>
           <div className="po-form-actions">
-            <button className="button" type="submit" disabled={busy || uploadingPdf}>
+            <button className="button" type="submit" disabled={busy || uploadingPdf || fixingPdf}>
               {busy ? 'Saving…' : 'Save draft'}
             </button>
             <button
               className="button primary"
               type="button"
-              disabled={busy || uploadingPdf}
+              disabled={busy || uploadingPdf || fixingPdf}
               onClick={() => void submit()}
             >
               {busy ? 'Submitting…' : 'Submit for approval'}

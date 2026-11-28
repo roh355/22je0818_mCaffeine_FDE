@@ -6,26 +6,20 @@ import {
   ChevronRight,
   FilePlus2,
   Inbox,
+  Pencil,
   Search,
+  Send,
+  X,
 } from 'lucide-react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  PO_TABS,
-  purchaseOrderListResponseSchema,
-  type PoTab,
-} from '@po/contracts';
+import { PO_TABS, purchaseOrderListResponseSchema } from '@po/contracts';
 import { useAuth } from './auth-context.js';
-import { apiRequest, errorMessage } from '../../lib/http.js';
+import { apiRequest } from '../../lib/http.js';
 import { resolvePoTab, WorkspaceTabs } from '../purchase-orders/workspace-tabs.js';
 import { formatPoDate, formatPoMoney } from '../purchase-orders/po-format.js';
+import { backendSuccessMessage, failureToastMessages, useToast } from '../../components/toast.js';
 
-const descriptions: Record<PoTab, string> = {
-  ALL: 'Every purchase order across the workspace.',
-  MINE: 'Purchase orders created by you, from draft to approval.',
-  PENDING_REVIEW: 'Submitted purchase orders awaiting a decision.',
-  REVIEWED: 'Approved or rejected purchase orders you have actioned.',
-};
 const stateLabels = {
   DRAFT: 'Draft',
   SUBMITTED: 'Submitted',
@@ -33,8 +27,16 @@ const stateLabels = {
   REJECTED: 'Rejected',
 };
 
+const stateIcons = {
+  DRAFT: Pencil,
+  SUBMITTED: Send,
+  APPROVED: Check,
+  REJECTED: X,
+};
+
 export function WorkspacePage() {
   const { session } = useAuth();
+  const toast = useToast();
   const roles = session?.user.roles ?? [];
   const canCreate = roles.includes('CREATOR');
   const canApprove = roles.includes('APPROVER');
@@ -48,13 +50,9 @@ export function WorkspacePage() {
       : 1;
   const [searchInput, setSearchInput] = useState(search);
   const [actionId, setActionId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   useEffect(() => {
     setSearchInput(search);
-    setActionError(null);
   }, [search, tab]);
 
   const list = useQuery({
@@ -70,6 +68,10 @@ export function WorkspacePage() {
     refetchInterval: 30_000,
   });
 
+  useEffect(() => {
+    if (list.isError) toast.showMany(failureToastMessages(list.error), 'error');
+  }, [list.isError, list.error, toast.showMany]);
+
   function filter(next: { search?: string; page?: number }) {
     if (!tab) return;
     const query = new URLSearchParams({ tab });
@@ -79,30 +81,16 @@ export function WorkspacePage() {
     setParams(query);
   }
 
-  async function startDraft() {
-    setCreating(true);
-    setActionError(null);
-    try {
-      const created = (await apiRequest('/api/purchase-orders', { method: 'POST' })) as {
-        id: string;
-      };
-      await queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
-      navigate(`/purchase-orders/${created.id}`);
-    } catch (error) {
-      setActionError(errorMessage(error));
-    } finally {
-      setCreating(false);
-    }
-  }
-
   async function approve(id: string) {
     setActionId(id);
-    setActionError(null);
     try {
-      await apiRequest(`/api/purchase-orders/${id}/approve`, { method: 'POST' });
+      const response = await apiRequest(`/api/purchase-orders/${id}/approve`, { method: 'POST' });
+      if (!response || typeof response !== 'object' || !('id' in response) || !('status' in response) || response.id !== id || response.status !== 'APPROVED')
+        throw new Error('The server did not confirm that the purchase order was approved.');
+      toast.show(backendSuccessMessage(response, 'Purchase order approved.'), 'success');
       await queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
     } catch (error) {
-      setActionError(errorMessage(error));
+      toast.showMany(failureToastMessages(error), 'error');
     } finally {
       setActionId(null);
     }
@@ -116,19 +104,15 @@ export function WorkspacePage() {
 
   return (
     <main className="po-main register-main">
-      <div className="page-kicker">
-        <span className="tiny-square" /> WORKSPACE / PURCHASE ORDERS
-      </div>
       <div className="page-heading register-heading">
         <div>
           <h1>Purchase orders</h1>
-          <p>{tab ? descriptions[tab] : 'Select an available workspace view.'}</p>
         </div>
         {canCreate && (
-          <button className="button primary" disabled={creating} onClick={() => void startDraft()}>
+          <Link className="button primary" to="/purchase-orders/new">
             <FilePlus2 size={14} />
-            {creating ? 'Creating…' : 'New purchase order'}
-          </button>
+            New purchase order
+          </Link>
         )}
       </div>
       {hasRoles ? (
@@ -174,18 +158,12 @@ export function WorkspacePage() {
             </div>
           ) : (
             <>
-              {actionError && (
-                <p className="po-error" role="alert">
-                  {actionError}
-                </p>
-              )}
               {list.isPending ? (
                 <p className="panel-message muted" role="status">
                   Loading purchase orders…
                 </p>
               ) : list.isError ? (
-                <div className="register-error" role="alert">
-                  <p>{errorMessage(list.error)}</p>
+                <div className="register-error">
                   <button className="button" onClick={() => void list.refetch()}>
                     Try again
                   </button>
@@ -249,6 +227,7 @@ export function WorkspacePage() {
                         const own = po.createdBy.id === session?.user.id;
                         const editable =
                           canCreate && own && (po.status === 'DRAFT' || po.status === 'REJECTED');
+                        const StatusIcon = stateIcons[po.status];
                         return (
                           <tr
                             key={po.id}
@@ -279,7 +258,7 @@ export function WorkspacePage() {
                             <td className="po-amount">{formatPoMoney(po.documentTotal)}</td>
                             <td>
                               <span className={`po-state ${po.status.toLowerCase()}`}>
-                                <span className="state-dot" aria-hidden="true" />
+                                <StatusIcon size={12} aria-hidden="true" />
                                 {stateLabels[po.status]}
                               </span>
                             </td>

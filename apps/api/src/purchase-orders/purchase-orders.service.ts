@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
@@ -16,6 +17,8 @@ import { PurchaseOrderPolicy } from './purchase-order.policy.js';
 import { StorageService } from '../storage/storage.service.js';
 import { storedPdfSchema } from '../storage/stored-pdf.schema.js';
 import { PdfExtractionService } from './pdf-extraction.service.js';
+import { OpenAiPoExtractionService } from './openai-po-extraction.service.js';
+import { amountToPaise, mapDraftItems, validateSubmission } from './purchase-order.validation.js';
 
 const itemSelect = {
   id: true,
@@ -101,119 +104,6 @@ function serialize(order: OrderRecord) {
   };
 }
 
-function amountToPaise(value: string, field: string, required = false): bigint | null {
-  if (!value) {
-    if (required)
-      throw new BadRequestException({
-        message: 'Complete the purchase order before submitting.',
-        fields: { [field]: 'This field is required.' },
-      });
-    return null;
-  }
-  const [whole = '0', fraction = ''] = value.split('.');
-  return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));
-}
-
-function quantityUnits(value: string): bigint | null {
-  if (!value) return null;
-  const [whole = '0', fraction = ''] = value.split('.');
-  return BigInt(whole) * 10_000n + BigInt(fraction.padEnd(4, '0'));
-}
-
-function quantityValue(units: bigint): string {
-  const whole = units / 10_000n;
-  const fraction = (units % 10_000n).toString().padStart(4, '0').replace(/0+$/, '');
-  return fraction ? `${whole}.${fraction}` : whole.toString();
-}
-
-function calculateLineTotal(quantity: bigint, unitPrice: bigint): bigint {
-  return (quantity * unitPrice + 5_000n) / 10_000n;
-}
-
-function mapDraftItems(input: PoDraftInput, requireComplete: boolean) {
-  if (requireComplete && input.items.length === 0)
-    throw new BadRequestException({
-      message: 'Add at least one line item before submitting.',
-      fields: { items: 'Add a line item.' },
-    });
-  let itemsTotal = 0n;
-  const items = input.items.map((item, index) => {
-    const prefix = `items.${index}`;
-    const sku = item.sku || null;
-    const description = item.description || null;
-    const quantity = quantityUnits(item.quantity);
-    const unitPricePaise = amountToPaise(item.unitPrice, `${prefix}.unitPrice`, requireComplete);
-    const complete =
-      !!sku &&
-      !!description &&
-      quantity !== null &&
-      unitPricePaise !== null &&
-      quantity > 0n &&
-      unitPricePaise > 0n;
-    if (requireComplete && !complete) {
-      const field = !sku
-        ? 'sku'
-        : !description
-          ? 'description'
-          : quantity === null || quantity <= 0n
-            ? 'quantity'
-            : 'unitPrice';
-      throw new BadRequestException({
-        message: 'Complete every line item before submitting.',
-        fields: { [`${prefix}.${field}`]: 'This line item needs a valid value.' },
-      });
-    }
-    if (quantity !== null && (quantity < 0n || quantity >= 1_000_000_000_000_000_000n))
-      throw new BadRequestException({
-        message: 'Check the submitted fields.',
-        fields: { [`${prefix}.quantity`]: 'Enter a valid quantity.' },
-      });
-    const lineTotalPaise = complete ? calculateLineTotal(quantity!, unitPricePaise!) : null;
-    if (lineTotalPaise !== null && lineTotalPaise > BigInt(Number.MAX_SAFE_INTEGER))
-      throw new BadRequestException({
-        message: 'Check the submitted fields.',
-        fields: { [`${prefix}.unitPrice`]: 'This line item amount is too large.' },
-      });
-    if (lineTotalPaise !== null) itemsTotal += lineTotalPaise;
-    return {
-      position: index + 1,
-      sku,
-      description,
-      quantity: quantity === null ? null : quantityValue(quantity),
-      unitPricePaise,
-      lineTotalPaise,
-    };
-  });
-  return { items, itemsTotal };
-}
-
-function validateSubmission(input: PoDraftInput) {
-  const fields: Record<string, string> = {};
-  const poNumber = input.poNumber.trim().toUpperCase();
-  if (!poNumber) fields.poNumber = 'Enter a PO number.';
-  if (!input.poDate) fields.poDate = 'Choose a PO date.';
-  if (!input.vendorName) fields.vendorName = 'Enter a vendor.';
-  const documentTotal = amountToPaise(input.documentTotal, 'documentTotal', true)!;
-  if (documentTotal <= 0n) fields.documentTotal = 'The total must be greater than zero.';
-  if (Object.keys(fields).length)
-    throw new BadRequestException({
-      message: 'Complete the required purchase order fields.',
-      fields,
-    });
-  const mapped = mapDraftItems(input, true);
-  if (mapped.items.some((item) => (item.lineTotalPaise ?? 0n) <= 0n))
-    throw new BadRequestException({
-      message: 'Line item values must be greater than zero.',
-      fields: { items: 'Enter a positive quantity and unit price.' },
-    });
-  if (mapped.itemsTotal > documentTotal + 100n || mapped.itemsTotal + 100n < documentTotal)
-    throw new BadRequestException({
-      message: 'The line item totals must match the PO total within ₹1.',
-      fields: { documentTotal: 'Adjust the PO total or line items.' },
-    });
-  return { poNumber, documentTotal, ...mapped };
-}
-
 @Injectable()
 export class PurchaseOrdersService {
   private readonly policy = new PurchaseOrderPolicy();
@@ -223,7 +113,12 @@ export class PurchaseOrdersService {
     private readonly logger: PinoLogger,
     private readonly storage: StorageService,
     private readonly pdfExtraction: PdfExtractionService,
+    private readonly openAiExtraction: OpenAiPoExtractionService,
   ) {}
+
+  isOpenAiFallbackEnabled() {
+    return this.openAiExtraction.isEnabled();
+  }
 
   async list(actor: Principal, query: PurchaseOrderListQuery) {
     const scope = purchaseOrderTabScope(actor, query.tab);
@@ -401,7 +296,10 @@ export class PurchaseOrdersService {
           extractionStatus: extraction.status,
           extractionMethod: extraction.method,
           extractionDiagnostics: {
-            parser: 'pdfjs-positioned-text-v1',
+            parser:
+              extraction.method === 'OCR'
+                ? 'tesseract-positioned-text-v1'
+                : 'pdfjs-positioned-text-v1',
             preview: {
               status: extraction.status,
               method: extraction.method,
@@ -435,6 +333,126 @@ export class PurchaseOrdersService {
       purchaseOrder: serialize(order),
       extraction: { ...extraction, warnings },
     };
+  }
+
+  async fixExtractionWithOpenAi(
+    actor: Principal,
+    id: string,
+    file?: { originalname: string; buffer: Buffer },
+  ) {
+    if (!this.openAiExtraction.isEnabled())
+      throw new ServiceUnavailableException('OpenAI PDF fallback is not configured.');
+
+    const current = await this.db.client.purchaseOrder.findUnique({
+      where: { id },
+      select: { id: true, createdById: true, status: true, originalFile: true },
+    });
+    if (!current) throw new NotFoundException('Purchase order not found.');
+    this.policy.assertEditable(actor, current);
+
+    const existingFile = current.originalFile ? storedPdfSchema.parse(current.originalFile) : null;
+    if (!file && !existingFile) throw new BadRequestException('Choose the PDF to fix.');
+    const buffer = file?.buffer ?? (await this.storage.getPdf(existingFile!.key));
+    const filename = file?.originalname ?? existingFile!.filename;
+    if (buffer.length < 8 || buffer.length > 5 * 1024 * 1024)
+      throw new BadRequestException('PDF files must be no larger than 5 MiB.');
+    if (buffer.subarray(0, 5).toString('ascii') !== '%PDF-')
+      throw new BadRequestException('The selected file is not a PDF.');
+
+    const sha256 = createHash('sha256').update(buffer).digest('hex');
+    if (existingFile && existingFile.sha256 !== sha256)
+      throw new ConflictException(
+        'The attached PDF changed. Reload the purchase order and try again.',
+      );
+
+    const fields = await this.openAiExtraction.extract(buffer, filename);
+    const warnings = ['OpenAI suggested these fields. Review them against the PDF before saving.'];
+    if (fields.poNumber) {
+      const duplicate = await this.db.client.purchaseOrder.findFirst({
+        where: { poNumber: fields.poNumber, id: { not: id } },
+        select: { id: true },
+      });
+      if (duplicate)
+        warnings.push('Another purchase order already uses this PO number. Check for a duplicate.');
+    }
+    if (!fields.poNumber) warnings.push('PO number was not found.');
+    if (!fields.poDate) warnings.push('PO date was not found.');
+    if (!fields.vendorName) warnings.push('Vendor was not found.');
+    if (!fields.documentTotal) warnings.push('Document total was not found.');
+    if (!fields.items.length) warnings.push('No line items were found.');
+
+    const safeFilename = basename(filename.replaceAll('\\', '/'))
+      .replace(/[\r\n"\\]/g, '_')
+      .slice(0, 255);
+    const key = `purchase-orders/${id}/original/${sha256}.pdf`;
+    const stored =
+      existingFile ??
+      storedPdfSchema.parse({
+        bucket: this.storage.bucketName,
+        key,
+        filename: safeFilename || 'purchase-order.pdf',
+        sizeBytes: buffer.length,
+        contentType: 'application/pdf',
+        sha256,
+        uploadedAt: new Date().toISOString(),
+      });
+    if (!existingFile) await this.storage.putPdf(key, buffer, sha256);
+
+    const status =
+      fields.poNumber ||
+      fields.poDate ||
+      fields.vendorName ||
+      fields.documentTotal ||
+      fields.items.length
+        ? 'EXTRACTED'
+        : 'UNREADABLE';
+    const preview = {
+      status,
+      method: 'OPENAI' as const,
+      fields,
+      warnings,
+      pageCount: 0,
+      textCharacterCount: 0,
+    };
+
+    const order = await this.db.client.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${id}::uuid FOR UPDATE`;
+      const locked = await tx.purchaseOrder.findUnique({ where: { id } });
+      if (!locked) throw new NotFoundException('Purchase order not found.');
+      this.policy.assertEditable(actor, locked);
+      const lockedFile = locked.originalFile ? storedPdfSchema.parse(locked.originalFile) : null;
+      if (lockedFile && lockedFile.sha256 !== sha256)
+        throw new ConflictException(
+          'The attached PDF changed. Reload the purchase order and try again.',
+        );
+      const next = await tx.purchaseOrder.update({
+        where: { id },
+        data: {
+          ...(lockedFile ? {} : { originalFile: stored as Prisma.InputJsonValue }),
+          extractionStatus: status,
+          extractionMethod: 'OPENAI',
+          extractionDiagnostics: { parser: 'openai-responses-v1', preview },
+          version: { increment: 1 },
+        },
+      });
+      await tx.purchaseOrderAction.create({
+        data: {
+          purchaseOrderId: id,
+          actorId: actor.id,
+          action: 'UPDATED',
+          fromStatus: locked.status,
+          toStatus: locked.status,
+          poVersion: next.version,
+        },
+      });
+      return tx.purchaseOrder.findUniqueOrThrow({ where: { id }, include: orderInclude });
+    });
+
+    this.logger.info(
+      { actorId: actor.id, purchaseOrderId: id, extractionStatus: status },
+      'Purchase order PDF fallback extraction completed',
+    );
+    return { purchaseOrder: serialize(order), extraction: preview };
   }
 
   async createDraft(actor: Principal) {
@@ -621,6 +639,46 @@ export class PurchaseOrdersService {
     this.logger.info(
       { actorId: actor.id, purchaseOrderId: order.id, version: order.version },
       'Purchase order approved',
+    );
+    return serialize(order);
+  }
+
+  async reject(actor: Principal, id: string, reason: string) {
+    const normalizedReason = reason.trim();
+    if (!normalizedReason || normalizedReason.length > 2000)
+      throw new BadRequestException('A rejection reason of 1 to 2,000 characters is required.');
+    const order = await this.db.client.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${id}::uuid FOR UPDATE`;
+      const current = await tx.purchaseOrder.findUnique({ where: { id }, include: orderInclude });
+      if (!current) throw new NotFoundException('Purchase order not found.');
+      this.policy.assertDecidable(actor, current);
+      const revision = await tx.purchaseOrderRevision.findFirst({
+        where: { purchaseOrderId: id },
+        orderBy: { number: 'desc' },
+      });
+      if (!revision)
+        throw new ConflictException('This purchase order has no submission to reject.');
+      const updated = await tx.purchaseOrder.update({
+        where: { id },
+        data: { status: 'REJECTED', version: { increment: 1 } },
+      });
+      await tx.purchaseOrderAction.create({
+        data: {
+          purchaseOrderId: id,
+          actorId: actor.id,
+          action: 'REJECTED',
+          fromStatus: 'SUBMITTED',
+          toStatus: 'REJECTED',
+          poVersion: updated.version,
+          revisionId: revision.id,
+          remark: normalizedReason,
+        },
+      });
+      return tx.purchaseOrder.findUniqueOrThrow({ where: { id }, include: orderInclude });
+    });
+    this.logger.info(
+      { actorId: actor.id, purchaseOrderId: order.id, version: order.version },
+      'Purchase order rejected',
     );
     return serialize(order);
   }

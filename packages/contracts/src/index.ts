@@ -14,6 +14,7 @@ export {
   usersListQuerySchema,
   usersListResponseSchema,
   updateUserInputSchema,
+  createUserInputSchema,
 } from './auth.js';
 export type {
   LoginInput,
@@ -22,6 +23,7 @@ export type {
   ManagedUser,
   UsersListResponse,
   UpdateUserInput,
+  CreateUserInput,
 } from './auth.js';
 export type { DependencyHealth, HealthResponse } from './health.js';
 export {

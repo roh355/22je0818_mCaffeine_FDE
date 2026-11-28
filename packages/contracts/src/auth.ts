@@ -57,9 +57,35 @@ export const updateUserInputSchema = z.strictObject({
   status: userStatusSchema,
   expectedVersion: z.number().int().positive(),
 });
+export const createUserInputSchema = z.strictObject({
+  username: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(2, 'Enter a username')
+    .max(80)
+    .regex(
+      /^[a-z0-9][a-z0-9_.-]+$/,
+      'Use letters, numbers, dots, underscores or hyphens in the username',
+    ),
+  displayName: z.string().trim().min(1, 'Enter a display name').max(120),
+  initialPassword: z
+    .string()
+    .min(12, 'Use at least 12 characters for the initial password')
+    .refine(
+      (value) => new TextEncoder().encode(value).length <= 72,
+      'Password must be at most 72 bytes',
+    ),
+  roles: z
+    .array(roleSchema)
+    .min(1, 'Select at least one role')
+    .max(3)
+    .refine((roles) => new Set(roles).size === roles.length, 'Roles must be unique'),
+});
 export type LoginInput = z.infer<typeof loginInputSchema>;
 export type CurrentUser = z.infer<typeof currentUserSchema>;
 export type AuthSession = z.infer<typeof authSessionSchema>;
 export type ManagedUser = z.infer<typeof managedUserSchema>;
 export type UsersListResponse = z.infer<typeof usersListResponseSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserInputSchema>;
+export type CreateUserInput = z.infer<typeof createUserInputSchema>;

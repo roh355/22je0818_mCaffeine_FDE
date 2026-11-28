@@ -1,83 +1,61 @@
-# Local infrastructure
+# Local development
 
-The NestJS health API and React health screen form the first application slice. These commands prepare PostgreSQL, S3-compatible storage, and the initial database schema. Login, rotating sessions, and Admin user management are implemented; PO workflows remain pending.
+The app runs as a pnpm workspace with a React/Vite frontend, NestJS API, PostgreSQL, and private S3-compatible object storage. Docker Compose provides local PostgreSQL and RustFS; hosted services are provisioned separately.
 
-## Start
+## Requirements and first run
 
-Use Node 24.22.3 from `.nvmrc` with your preferred version manager and start Docker Desktop. Then, from the repository root:
+Use Node.js 24.22.3 from `.nvmrc`, pnpm 10.20.0, and Docker Desktop. From the repository root:
 
 ```sh
 node scripts/setup-local-env.mjs
 docker compose up -d --wait
 docker compose run --rm storage-init
-docker compose ps
-```
-
-The setup script creates a local `.env` with fresh random credentials and restrictive file permissions. It refuses to overwrite an existing file. The committed `.env.example` contains variable names only. Existing `.env` users can add missing settings manually; avoid printing credentials in logs or pasting them into chat.
-
-| Service             | Address                 | Persistence                  |
-| ------------------- | ----------------------- | ---------------------------- |
-| PostgreSQL 17.12    | `localhost:5432`        | `postgres-data` named volume |
-| RustFS 1.0.7 S3 API | `http://localhost:9000` | `object-data` named volume   |
-| RustFS console      | `http://localhost:9001` | Same storage service         |
-
-Ports bind to `127.0.0.1`. The RustFS console uses `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` from your local `.env`. These are development bootstrap credentials. The one-shot `storage-init` setup service creates the bucket named by `S3_BUCKET` idempotently and blocks public access, then exits successfully. It is run explicitly so it is not treated as a continuously running service.
-
-## Check and stop
-
-```sh
-docker compose exec postgres sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
-curl --fail http://localhost:9000/health
-docker compose stop
-```
-
-`docker compose down` removes the containers/network and retains named-volume data. Do not add `--volumes` unless you intentionally want to delete the local database and stored PDFs. Container credentials initialize persistent state; changing an environment password does not reset an existing database volume.
-
-## Run the health API
-
-With Node 24.22.3 active and the services started:
-
-```sh
 pnpm install --frozen-lockfile
-pnpm build
-pnpm start:api
+pnpm db:setup
+pnpm dev
 ```
 
-Open `http://localhost:3000/health`. This route is public: no login, cookie, or token is required. It is explicitly marked with `@Public()` so the global authentication guard preserves that behavior. Keep `/health` at the root when adding an API prefix later.
+The setup helper creates a root `.env` with random development credentials and restrictive permissions; it refuses to overwrite an existing file. `.env.example` lists variable names only. Keep local and hosted secrets out of source control and logs.
 
-Every request runs `SELECT 1` through the application's Prisma client/pg adapter and an authenticated `HeadBucket` through the S3 client, in parallel. Dependency operations have a 2-second timeout and no result caching. The client connects lazily, allowing the API to serve a 503 health response while PostgreSQL is unavailable.
+| Service          | Local address           | Persistence            |
+| ---------------- | ----------------------- | ---------------------- |
+| PostgreSQL 17.12 | `localhost:5432`        | `postgres-data` volume |
+| RustFS S3 API    | `http://localhost:9000` | `object-data` volume   |
+| RustFS console   | `http://localhost:9001` | Same storage volume    |
 
-- Both dependencies reachable: HTTP 200, `status: "ok"`.
-- Database or bucket unavailable/inaccessible: HTTP 503, `status: "error"`, with each dependency's `up`/`down` state.
-- Responses include check time and elapsed milliseconds, with `Cache-Control: no-store`; they omit endpoint addresses, credentials, exceptions, and stack traces.
+The ports bind to the local machine. `storage-init` creates the configured private bucket and exits. The RustFS console uses the local S3 credentials in `.env`.
 
-The development API binds to localhost. Production mode binds to all interfaces for deployment. `pnpm --filter @po/api start:prod` reads the host's environment rather than requiring a local `.env` file. Public internet access will use the eventual deployment URL; there is no internet deployment yet.
+Open [http://localhost:5173/login](http://localhost:5173/login). The public JSON health endpoint is [http://localhost:3000/health](http://localhost:3000/health); the browser health page is `/system-health`. Vite proxies `/api` and `/health` to the local API. `pnpm dev` starts both apps after building workspace dependencies.
+
+## Database and seeds
+
+`pnpm db:setup` builds the API/shared packages, applies pending Prisma migrations, and seeds five demo users and six POs. It does not reset existing records. It requires the configured PostgreSQL database, S3-compatible bucket, and `SEED_PASSWORD`. Seed-only use after migration is available through `pnpm db:seed` and is limited to localhost in non-production mode.
+
+`docker compose stop` stops local services. `docker compose down` removes containers but retains named volumes. Do not use `docker compose down --volumes` unless you intend to delete the local database and stored objects. Changing container credentials does not change credentials already stored in an existing volume.
+
+## Health, build, and tests
+
+Each `/health` request checks PostgreSQL with `SELECT 1` and the configured private bucket with an authenticated S3 `HeadBucket`. Both reachable returns HTTP 200; either unavailable returns HTTP 503 with safe dependency states and timings. The response omits endpoint addresses, credentials, exception details, and stack traces, and it is not cached.
 
 ```sh
+pnpm build
 pnpm typecheck
 pnpm test
+pnpm format:check
 ```
 
-Vitest suites are scaffolded for health responses, component states, and currency normalization; a complete passing test run is not yet recorded. Run `pnpm dev` to watch both apps and the shared packages, then open `http://localhost:5173` for the login/workspace, or `/system-health` for public service health. Use a seeded username and your private `.env` value `SEED_PASSWORD`; `admin1` can manage Users.
+Vitest is used for shared domain, API, and frontend component tests. The external database and object-store behavior is mocked in unit/API tests; there is no automated live PostgreSQL integration suite. Prisma client code is generated by the API build.
 
-## Database schema changes
+## Local PDF OCR
 
-Development migrations are enabled. The local database has all four migrations and the demo seed data. After dependency installation, the single setup entry point is:
+`PdfExtractionService` reads embedded PDF text before calling `PdfOcrService` for image-only pages or a document with no recognized PO fields. OCR uses `tesseract.js`, `@tesseract.js-data/eng`, and `@napi-rs/canvas` as production API dependencies. Install them with the normal workspace install; no Tesseract system binary, OCR service, API key, or runtime model download is required. Keep optional platform packages enabled when installing the canvas dependency.
 
-```sh
-pnpm db:setup
-```
+Rendering is sequential and bounded to 8 million pixels and 4096 pixels on the longest side per page. The API accepts at most 20 pages and runs one OCR job at a time, reusing its worker across the pages of a document and terminating it afterward. OCR has a 90-second deadline; the upload client waits up to 120 seconds to also allow for storage and database operations. Busy/failed/timed-out OCR produces review/manual-entry warnings rather than discarding text extracted from other pages.
 
-It builds the API/shared package, applies pending migrations, and seeds users/POs/PDF objects. PostgreSQL, the configured bucket, and environment credentials must already be available. New environment files get a random `SEED_PASSWORD` from the generator; older files need that setting added. Setup validates local/non-production configuration before running migrations, stops after any failed step, and never resets the database.
+The regression suite runs the real bundled OCR model on `samples/sample_4_garbled.pdf` and checks its PO number, date, supplier, four rows, and ₹1,91,400 total. It also renders an image-only copy of the second sample and checks that OCR still reports its printed-total mismatch. Unit tests cover the text-first path, split OCR column labels, mixed documents, low confidence, worker cleanup, failures, concurrency, and deadlines. Currency symbols and unfamiliar layouts can still need correction.
 
-`pnpm db:migrate` applies committed migrations without deleting records. `pnpm --filter @po/api db:validate` validates the Prisma schema. Builds generate the ignored Prisma client automatically. The Prisma CLI loads the root local `.env`; hosted deployments supply `DATABASE_URL` in their environment.
+## Hosted configuration
 
-The current database includes custom SQL checks/triggers and JSON expression indexes for workflow and audit rules, and matches the reviewed Prisma model. Use migrations to retain these protections; `prisma db push` does not carry the custom SQL definition. See [the data model](DATA_MODEL.md). The consolidated setup command will remain the handoff entry point as the schema evolves. PO HTTP services are still pending. See [authentication](AUTHENTICATION.md) for the implemented login/logout, refresh, status enforcement, and Admin Users endpoints.
+Production services receive settings through their host environment, including `DATABASE_URL`, `APP_ORIGIN`, JWT issuer/audience/secret, and server-only `S3_*` values. Set `NODE_ENV=production` and use HTTPS so auth cookies are Secure. Never put database or storage secrets in Vite's `VITE_*` variables. The live frontend and backend are hosted on Render, PostgreSQL is hosted on Render, and object storage uses a private Supabase S3-compatible bucket. See the root README for the live app and request flow.
 
-## Later deployment
-
-The API will read `DATABASE_URL`, `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and `S3_FORCE_PATH_STYLE`. Update `APP_ORIGIN` and production JWT/cookie settings as part of deployment too. Never expose these server credentials through Vite's public environment variables.
-
-Keep object keys in database records so changing providers does not bake a local hostname into the data. `S3_PUBLIC_ENDPOINT` is the browser-reachable signing endpoint when it differs from the API's storage endpoint. If the API later runs in Compose, internal hostnames are `postgres:5432` and `object-storage:9000`; browser links must still use a browser-reachable host.
-
-Provision the hosted database and private bucket, configure TLS and restricted credentials, apply Prisma migrations, and transfer any needed data separately. Endpoint changes do not migrate local records/files automatically. Prisma's CLI and runtime may need separate connection URLs for providers with pooling.
+Keep the bucket private and use restricted credentials. Endpoint changes do not migrate local records or objects. `pnpm db:setup` is for local development; production migrations and seeding should be run deliberately against the intended hosted database.
