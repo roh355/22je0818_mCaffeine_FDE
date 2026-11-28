@@ -8,7 +8,7 @@ Internal purchase order review and approval tool for the mCaffeine FDE assessmen
 
 Repository: [roh355/22je0818_mCaffeine_FDE](https://github.com/roh355/22je0818_mCaffeine_FDE).
 
-**Current status:** the separate React/NestJS workspace, shared TypeScript packages, local infrastructure, public health API/screen, current Prisma schema/migrations, and one-command setup with demo users/POs are implemented. Login, PO workflow screens/endpoints, public deployment, and PDF extraction are still pending.
+**Current status:** the separate React/NestJS workspace, shared TypeScript packages, local infrastructure, public health API/screen, current Prisma schema/migrations, and one-command setup with demo users/POs are implemented. Login/logout, session refresh, inactive-account enforcement, and Admin user management are also implemented. PO workflow screens/endpoints, public deployment, and PDF extraction are still pending.
 
 ## Planned stack
 
@@ -51,11 +51,17 @@ pnpm build
 pnpm start:api
 ```
 
-Open `http://localhost:3000/health` without logging in. Each request checks database access with `SELECT 1` and the configured private bucket with an authenticated S3 `HeadBucket`. It returns HTTP 200 only when both succeed, and HTTP 503 if either fails. The JSON reports each dependency's state and latency, with no credentials or stack traces. Results are not cached, and dependency operations time out after 2 seconds. The route is explicitly marked public for the future authentication guard.
+Open `http://localhost:3000/health` without logging in. Each request checks database access with `SELECT 1` and the configured private bucket with an authenticated S3 `HeadBucket`. It returns HTTP 200 only when both succeed, and HTTP 503 if either fails. The JSON reports each dependency's state and latency, with no credentials or stack traces. Results are not cached, and dependency operations time out after 2 seconds. The route is explicitly marked public and exempt from the global authentication guard.
 
 Run `pnpm typecheck` and `pnpm test` for the API's static and Vitest checks. This is a local endpoint; a public internet deployment is still pending.
 
-Run `pnpm dev` to develop both apps and the shared packages. Open `http://localhost:5173` for the ledger-style health screen, which polls the public endpoint and reports each dependency. The frontend and API remain separately buildable/runnable.
+Run `pnpm dev` to develop both apps and the shared packages. Open `http://localhost:5173` for the authenticated workspace, `/login` to sign in, `/users` for Admin user management, or `/system-health` for the public health screen. The health screen polls the public endpoint and reports each dependency. The frontend and API remain separately buildable/runnable.
+
+## Login and Users
+
+Sign in at `/login` with a seeded username and `SEED_PASSWORD` from your private `.env`. Admins can manage other users' role combinations and ACTIVE/INACTIVE status at `/users`. Your own row is read-only, enforced by the API as well as the UI.
+
+Five-minute JWTs use HttpOnly cookies and rotating refresh sessions with an eight-hour absolute lifetime. The API checks current status/roles/session validity on every protected request. The UI also checks every minute and on focus; deactivation revokes all target sessions. Logout revokes the current session. See [authentication and user administration](docs/AUTHENTICATION.md) for endpoints and configuration.
 
 ## Proposed architecture and request journey
 
@@ -73,7 +79,7 @@ flowchart LR
 
 On upload, the browser will send the PDF to the backend for an editable extraction preview. The backend will authenticate the creator, validate the upload, extract usable text, and return candidate fields/diagnostics and duplicate findings. Unreadable text will lead to manual entry. A duplicate number keeps extracted values visible with inline help; it reveals no other PO's contents. The browser retains the selected File and form values until Save draft or Submit.
 
-Save draft will store the original in private object storage and persist an owned DRAFT, its items, and history. Submit can create and submit a new PO in one transaction, with no earlier saved draft required; it validates persisted content and commits the submitted PO, snapshot, and events together. Existing drafts/rejected POs use the same submission rules. Unique-number races return a field conflict while preserving the form; failed creation cleans up its stored object where possible. Approve/reject will check actor, ownership, current version/state, then commit status/history together. Original PDF access will check PO visibility before signing a link. These HTTP/form behaviors are planned; seed transactions already follow the same database state rules.
+Save draft will store the original in private object storage and persist an owned DRAFT, its items, and history. Submit can create and submit a new PO in one transaction, with no earlier saved draft required; it validates persisted content and commits the submitted PO, snapshot, and events together. Existing drafts/rejected POs use the same submission rules. Unique-number races return a field conflict while preserving the form; failed creation cleans up its stored object where possible. PO lists will provide role-based All, Mine, Pending review, and Reviewed tabs; Mine places approved POs last, and Reviewed includes currently approved/rejected POs with a decision by that approver. Approve/reject will check actor, ownership, current version/state, then commit status/history together. Original PDF access will check PO visibility before signing a link. These HTTP/form behaviors are planned; seed transactions already follow the same database state rules.
 
 ## Samples and project records
 
@@ -91,7 +97,7 @@ The seed script has created these five local accounts:
 | `lead1`     | Creator + Approver |
 | `admin1`    | Admin              |
 
-New accounts use the environment's `SEED_PASSWORD`, hashed with bcrypt; login is still pending. Six synthetic POs have three items each, split across creator1, creator2, and lead1, covering all four states, a total mismatch, a rejection reason, and an own-PO decision scenario. Their PDF attachments reuse the supplied samples and do not match the synthetic field values; this is demo data, not PDF extraction output. See [seed data and setup](docs/SEED_DATA.md) for details.
+Sign in using a seeded username and the private root `.env` value `SEED_PASSWORD`. Passwords are hashed with bcrypt and never published. Six synthetic POs have three items each, split across creator1, creator2, and lead1, covering all four states, a total mismatch, a rejection reason, and an own-PO decision scenario. Their PDF attachments reuse the supplied samples and do not match the synthetic field values; this is demo data, not PDF extraction output. See [seed data and setup](docs/SEED_DATA.md) for details.
 
 - [Build log](BUILD_LOG.md): significant decisions, problems, fixes, and verification evidence.
 - [AI session instructions](ai-session/README.md): location and handling for the later full conversation export.
@@ -104,8 +110,8 @@ The conversation export remains pending. Raw exports are ignored until reviewed 
 - PostgreSQL authenticated TCP access and the reported 17.12 version were checked.
 - AWS SDK v3 upload/download and a presigned GET succeeded against RustFS; an unsigned object GET was denied. The temporary check object was removed.
 - Compose configuration, the names-only environment example, local environment file permissions, and overwrite protection were checked.
-- Prisma validation, client generation, workspace builds, and TypeScript checks pass. All three migrations applied locally without a reset, and Prisma reports no schema difference.
+- Prisma validation, client generation, workspace builds, and TypeScript checks pass. All four migrations applied locally without a reset, and Prisma reports no schema difference.
 - `pnpm db:setup` created five users, six POs, 18 line items, four submission snapshots, 12 history events, and six private sample-PDF objects.
 - Live anonymous health requests returned 200 with dependencies up, 503 with Postgres stopped, 200 after recovery, 503 with object storage stopped, and 200 after recovery. Both services were restored.
 
-Vitest suites are scaffolded; a complete passing run, automated database business-rule coverage, and a separate fresh-database setup replay remain pending. Role-check foundations are in `apps/api/src/auth/roles.guard.ts`; PO ownership/state policy is in `apps/api/src/purchase-orders/purchase-order.policy.ts`. They will be wired into authenticated PO routes during implementation. Working demo login details, the live URL, supported extraction levels, and application limitations will be documented as those features become available.
+Vitest suites are scaffolded; a complete passing run, automated database business-rule coverage, and a separate fresh-database setup replay remain pending. Role-check foundations are in `apps/api/src/auth/roles.guard.ts`; PO ownership/state policy is in `apps/api/src/purchase-orders/purchase-order.policy.ts`. They will be wired into authenticated PO routes during implementation. Local login instructions and session/user-management behavior are in [authentication](docs/AUTHENTICATION.md). The live URL, deployed demo credentials, supported extraction levels, and remaining application limitations will be documented as those features become available.

@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import type { Request, Response, NextFunction } from 'express';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module.js';
 
@@ -9,6 +11,11 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
   app.use(helmet());
+  app.use(cookieParser());
+  app.use('/api', (_request: Request, response: Response, next: NextFunction) => {
+    response.setHeader('Cache-Control', 'no-store');
+    next();
+  });
   app.enableShutdownHooks();
   const config = app.get(ConfigService);
   const host = config.get<string>('NODE_ENV') === 'production' ? '0.0.0.0' : '127.0.0.1';

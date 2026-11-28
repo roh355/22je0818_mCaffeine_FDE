@@ -18,8 +18,8 @@ SQL expression indexes preserve unique `(original_file ->> 'bucket', original_fi
 
 | Table                       | Purpose and important fields                                                                                                                                                                  |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `users`                     | UUID, unique canonical username, display name, bcrypt hash, enum-array roles, active flag, timestamps.                                                                                        |
-| `auth_sessions`             | User, unique SHA-256 digest of an opaque refresh token, expiry and revocation times. Supports the planned JWT login, logout, and token rotation. No plaintext refresh tokens.                 |
+| `users`                     | UUID, unique canonical username, display name, bcrypt hash, enum-array roles, ACTIVE/INACTIVE status, edit version, timestamps.                                                               |
+| `auth_sessions`             | User, unique SHA-256 digest of an opaque refresh token, expiry and revocation times. Supports implemented JWT login, logout, and token rotation. No plaintext refresh tokens.                 |
 | `purchase_orders`           | Internal UUID, creator, globally unique PO number, date, vendor, printed total, currency, status, version, original PDF reference/metadata, extraction method/status/diagnostics, timestamps. |
 | `purchase_order_line_items` | PO, ordered position, SKU, description, decimal quantity, unit price, printed line total. Unique position within a PO.                                                                        |
 | `purchase_order_revisions`  | Immutable snapshot of each submission/resubmission, numbered within its PO, PO version, snapshot schema version, server timestamp.                                                            |
@@ -64,24 +64,41 @@ stateDiagram-v2
 
 Roles combine their permissions. Admin grants visibility, with no automatic decision/edit permission.
 
-| Operation             | Required role and resource conditions                                                                         |
-| --------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Create                | `CREATOR`; creator ID comes from authenticated actor.                                                         |
-| Read/list             | `ADMIN`: all POs; `CREATOR`: own POs; `APPROVER`: all submitted POs. Combine these scopes for multiple roles. |
-| Edit/submit/resubmit  | `CREATOR`, own PO, current state `DRAFT` or `REJECTED`; submit also reruns server validation.                 |
-| Approve/reject        | `APPROVER`, current state `SUBMITTED`, actor differs from creator. Rejection requires a nonblank reason.      |
-| Read original/history | Same visibility as the PO.                                                                                    |
+| Operation             | Required role and resource conditions                                                                                                                                             |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Create                | `CREATOR`; creator ID comes from authenticated actor.                                                                                                                             |
+| Read/list             | `ADMIN`: all POs; `CREATOR`: own POs; `APPROVER`: all submitted POs plus currently approved/rejected POs they have approved or rejected. Combine these scopes for multiple roles. |
+| Edit/submit/resubmit  | `CREATOR`, own PO, current state `DRAFT` or `REJECTED`; submit also reruns server validation.                                                                                     |
+| Approve/reject        | `APPROVER`, current state `SUBMITTED`, actor differs from creator. Rejection requires a nonblank reason.                                                                          |
+| Read original/history | Same visibility as the PO.                                                                                                                                                        |
 
 A user with every role still cannot approve or reject their own PO. Approvers cannot change PO content. Approved POs are final. Inaccessible PO IDs return 404 to avoid revealing another creator's records; a forbidden decision returns 403, and an invalid/stale state returns 409.
 
+### PO list tabs and ordering
+
+| Tab            | Visible with | Database scope                                                                                                                    |
+| -------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| All            | ADMIN        | Every PO in every state.                                                                                                          |
+| Mine           | CREATOR      | `createdById = actor.id`, in every state.                                                                                         |
+| Pending review | APPROVER     | Currently SUBMITTED, including the approver's own PO if they are also its creator; their own decision buttons remain unavailable. |
+| Reviewed       | APPROVER     | Currently APPROVED or REJECTED, with at least one persisted APPROVED/REJECTED history event by this actor.                        |
+
+Role combinations show every applicable tab; Admin alone does not add Mine or either Approver tab. A PO can occur in more than one tab. A direct detail/original/history request uses the union of all scopes the actor currently has, independently of the selected tab. Having created a PO or reviewed it historically does not retain access after the required current role is removed.
+
+For **Mine**, group DRAFT/REJECTED first, SUBMITTED next, APPROVED last. Within a group sort by `updated_at DESC, id ASC`. The future list endpoint must implement this CASE priority in SQL **before** pagination, including when status/search filters are present. The shared `MINE_STATUS_PRIORITY` records the grouping; do not sort only the current page in the browser. All, Pending review, and Reviewed default to `updated_at DESC, id ASC`.
+
+Reviewed uses decision history, not a last-updated user field. A rejected PO disappears from Reviewed while resubmitted; it is then in Pending review. If it later becomes approved/rejected, prior decision makers can see it again while they retain Approver. Simply viewing a PO does not count as reviewing it. Submitted ownership does not relax the prohibition on deciding your own PO.
+
+`PO_TABS` and `poTabSchema` define the shared tab contract. `purchase-order.scope.ts` implements role-checked tab filters and the union read filter, including a relation EXISTS condition on decision history. The resource policy has matching Reviewed rules and expects server-loaded actions. PO tab screens, sorting queries, counts, and HTTP list/detail endpoints remain pending; these foundations must be used when implementing them.
+
 ### NestJS boundaries
 
-1. The planned global JWT guard verifies the token, checks active session/user, loads current roles, and attaches a trusted `Principal`. `@Public()` preserves anonymous `/health` and future login. User IDs and roles never come from a request body.
+1. The global JWT guard verifies the token, checks active session/user, loads current roles, and attaches a trusted `Principal`. `@Public()` preserves anonymous `/health` and explicit auth entry points. User IDs and roles never come from a request body.
 2. `@Roles('APPROVER')` runs `RolesGuard`, checking the authenticated actor has the endpoint's role. Multiple decorator arguments mean any listed role. No admin bypass is built in.
 3. `PurchaseOrderPolicy` checks ownership and current state. List queries must apply the same visibility scope **in SQL**, before pagination. File/history endpoints use the same policy.
 4. Mutating services must read/lock the current row, recheck the policy, use the expected version, and write content/state and history in one Prisma transaction. Browser validation and hidden buttons are conveniences, not authorization.
 
-The role decorator/guard and PO policy are implemented as foundations. They are not authentication: JWT login, global auth registration, and PO endpoints are still pending. Only the public health route is exposed currently.
+JWT login, rotating refresh/logout, and the global authentication guard are implemented. Admin-only Users list/update endpoints manage other users' roles/status with version checks and no self-edits. See [authentication](AUTHENTICATION.md). The PO policy and role-scoped list filters remain foundations awaiting PO endpoints.
 
 ## PO identity
 
@@ -171,6 +188,6 @@ All history/revision/user foreign keys restrict deletion; no delete endpoint is 
 
 ## Current implementation state
 
-All three migrations have been applied locally without a reset. Prisma reports no difference between the current database and schema. The one-command setup created five users, six POs, 18 line items, four submission snapshots, and 12 history events; state counts are two DRAFT, two SUBMITTED, one REJECTED, and one APPROVED. Public health remains HTTP 200 with both dependencies up.
+All four migrations have been applied locally without a reset. Migration four replaces the user active flag with a status enum, adds user edit versions, and updates the PO actor-role trigger. The one-command setup created five users, six POs, 18 line items, four submission snapshots, and 12 history events; state counts are two DRAFT, two SUBMITTED, one REJECTED, and one APPROVED. Public health remains HTTP 200 with both dependencies up.
 
-The [seed script and fixtures](SEED_DATA.md) use stable UUIDs and `DEMO-` PO numbers and preserve existing records on subsequent runs. Login, preview/PO workflow endpoints, form UI, and automated database integration coverage remain pending.
+The [seed script and fixtures](SEED_DATA.md) use stable UUIDs and `DEMO-` PO numbers and preserve existing records on subsequent runs. Login and Admin user management are implemented. Preview/PO workflow endpoints, PO form UI, and automated database integration coverage remain pending.

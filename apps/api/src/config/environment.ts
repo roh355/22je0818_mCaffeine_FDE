@@ -4,6 +4,12 @@ const environmentSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   DATABASE_URL: z.url().refine((value) => /^postgres(ql)?:/.test(value)),
+  APP_ORIGIN: z
+    .url()
+    .refine((value) => new URL(value).origin === value, 'Use an origin without a path'),
+  JWT_ACCESS_SECRET: z.string().min(32),
+  JWT_ISSUER: z.string().min(1),
+  JWT_AUDIENCE: z.string().min(1),
   S3_ENDPOINT: z.url(),
   S3_REGION: z.string().min(1),
   S3_BUCKET: z.string().min(1),

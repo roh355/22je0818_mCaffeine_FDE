@@ -1,10 +1,12 @@
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import type { PoStatus } from '@po/contracts';
+import type { PoAction, PoStatus } from '@po/contracts';
 import type { Principal } from '../auth/principal.js';
 
 export interface PurchaseOrderResource {
   createdById: string;
   status: PoStatus;
+  // Load from persisted history when evaluating Reviewed access. Never accept from a body.
+  actions?: readonly { actorId: string; action: PoAction }[];
 }
 
 // Call again with the current row inside each write transaction. Route guards alone
@@ -14,7 +16,14 @@ export class PurchaseOrderPolicy {
     return (
       actor.roles.includes('ADMIN') ||
       (actor.roles.includes('CREATOR') && po.createdById === actor.id) ||
-      (actor.roles.includes('APPROVER') && po.status === 'SUBMITTED')
+      (actor.roles.includes('APPROVER') &&
+        (po.status === 'SUBMITTED' ||
+          ((po.status === 'APPROVED' || po.status === 'REJECTED') &&
+            !!po.actions?.some(
+              (action) =>
+                action.actorId === actor.id &&
+                (action.action === 'APPROVED' || action.action === 'REJECTED'),
+            ))))
     );
   }
 

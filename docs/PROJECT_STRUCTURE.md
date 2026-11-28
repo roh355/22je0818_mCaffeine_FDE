@@ -8,7 +8,9 @@ apps/
     prisma/             Schema, generated SQL migration, workflow constraint migration
     prisma.config.ts    CLI configuration and local environment loading
     src/
-      auth/             Principal type, public metadata, role decorator/guard; JWT comes next
+      auth/             JWT/cookie sessions, Origin/auth/role guards, login/logout/refresh
+      common/           Shared input parsing and sanitized API exception handling
+      users/            Admin list/update with self-edit and concurrency restrictions
       config/           Validated server-only environment settings
       database/         Prisma client/pool, health check, prepared seed script/fixtures
       health/           Anonymous GET /health, orchestration, HTTP tests
@@ -18,7 +20,10 @@ apps/
       main.ts           API entry point
   web/
     src/
-      features/health/  Health screen, presentation component, component tests
+      features/auth/    Auth provider, protected routes, login and workspace screens
+      features/users/   Admin users register and role/status editing
+      features/health/  Public health screen, presentation component, component tests
+      components/       Shared workspace layout/navigation
       lib/              HTTP client boundary and shared response validation
       app.tsx           Routing and query provider
       main.tsx          Browser entry point
@@ -35,7 +40,7 @@ ai-session/             Transcript guide and later export
 
 ## Sharing code
 
-`@po/contracts` defines the health response, roles/statuses/actions, and rejection input schemas with inferred types. The API validates its outgoing health result with that schema; the browser validates the response with the same schema. Extend this package with draft/submit/response schemas as those features are implemented.
+`@po/contracts` defines health, auth/session, Admin user management, roles/statuses/actions, and rejection input schemas with inferred types. The API validates its outgoing health result with that schema; the browser validates the response with the same schema. Extend this package with draft/submit/response schemas as those features are implemented.
 
 `@po/domain` currently contains exact currency-string normalization to integer paise and INR formatting. It will hold pure business calculations and validation that both the API and UI can run. It imports no NestJS, React, database driver, credentials, or filesystem code.
 
@@ -60,7 +65,7 @@ pnpm test
 
 Vitest remains the only test runner. NestJS HTTP tests use Supertest; frontend component tests use Testing Library and jsdom. The backend remains separately runnable with `pnpm start:api` after a build. The built frontend is in `apps/web/dist`; production hosting/reverse proxy configuration is still pending.
 
-The frontend currently demonstrates service health. Login, PO upload/review, and approval screens will be implemented as feature folders as their behavior is built, rather than adding empty placeholder modules.
+The frontend includes login, authenticated workspace, Admin Users, and public service health. PO upload/review and approval screens will be implemented as feature folders as their behavior is built. See [authentication](AUTHENTICATION.md).
 
 See [the data model](DATA_MODEL.md) for table relationships and policy details. Prisma's generated client is ignored and regenerated during builds; migrations and the schema are committed.
 

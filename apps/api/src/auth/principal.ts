@@ -10,4 +10,10 @@ export interface Principal {
 
 export interface AuthenticatedRequest extends Request {
   user?: Principal;
+  authentication?: {
+    sessionId: string;
+    accessExpiresAt: Date;
+    sessionExpiresAt: Date;
+    user: import('@po/contracts').CurrentUser;
+  };
 }

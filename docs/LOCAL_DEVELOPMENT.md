@@ -1,6 +1,6 @@
 # Local infrastructure
 
-The NestJS health API and React health screen form the first application slice. These commands prepare PostgreSQL, S3-compatible storage, and the initial database schema. Login and PO workflows are still pending.
+The NestJS health API and React health screen form the first application slice. These commands prepare PostgreSQL, S3-compatible storage, and the initial database schema. Login, rotating sessions, and Admin user management are implemented; PO workflows remain pending.
 
 ## Start
 
@@ -43,7 +43,7 @@ pnpm build
 pnpm start:api
 ```
 
-Open `http://localhost:3000/health`. This route is public: no login, cookie, or token is required. It is explicitly marked with `@Public()` so the future global authentication guard can preserve that behavior. Keep `/health` at the root when adding an API prefix later.
+Open `http://localhost:3000/health`. This route is public: no login, cookie, or token is required. It is explicitly marked with `@Public()` so the global authentication guard preserves that behavior. Keep `/health` at the root when adding an API prefix later.
 
 Every request runs `SELECT 1` through the application's Prisma client/pg adapter and an authenticated `HeadBucket` through the S3 client, in parallel. Dependency operations have a 2-second timeout and no result caching. The client connects lazily, allowing the API to serve a 503 health response while PostgreSQL is unavailable.
 
@@ -58,11 +58,11 @@ pnpm typecheck
 pnpm test
 ```
 
-Vitest suites are scaffolded for health responses, component states, and currency normalization; a complete passing test run is not yet recorded. Run `pnpm dev` to watch both apps and the shared packages, then open `http://localhost:5173` for the live health screen.
+Vitest suites are scaffolded for health responses, component states, and currency normalization; a complete passing test run is not yet recorded. Run `pnpm dev` to watch both apps and the shared packages, then open `http://localhost:5173` for the login/workspace, or `/system-health` for public service health. Use a seeded username and your private `.env` value `SEED_PASSWORD`; `admin1` can manage Users.
 
 ## Database schema changes
 
-Development migrations are enabled. The local database has all three migrations and the demo seed data. After dependency installation, the single setup entry point is:
+Development migrations are enabled. The local database has all four migrations and the demo seed data. After dependency installation, the single setup entry point is:
 
 ```sh
 pnpm db:setup
@@ -72,7 +72,7 @@ It builds the API/shared package, applies pending migrations, and seeds users/PO
 
 `pnpm db:migrate` applies committed migrations without deleting records. `pnpm --filter @po/api db:validate` validates the Prisma schema. Builds generate the ignored Prisma client automatically. The Prisma CLI loads the root local `.env`; hosted deployments supply `DATABASE_URL` in their environment.
 
-The current database includes custom SQL checks/triggers and JSON expression indexes for workflow and audit rules, and matches the reviewed Prisma model. Use migrations to retain these protections; `prisma db push` does not carry the custom SQL definition. See [the data model](DATA_MODEL.md). The consolidated setup command will remain the handoff entry point as the schema evolves. Login and PO HTTP services are still pending.
+The current database includes custom SQL checks/triggers and JSON expression indexes for workflow and audit rules, and matches the reviewed Prisma model. Use migrations to retain these protections; `prisma db push` does not carry the custom SQL definition. See [the data model](DATA_MODEL.md). The consolidated setup command will remain the handoff entry point as the schema evolves. PO HTTP services are still pending. See [authentication](AUTHENTICATION.md) for the implemented login/logout, refresh, status enforcement, and Admin Users endpoints.
 
 ## Later deployment
 

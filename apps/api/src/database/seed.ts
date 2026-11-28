@@ -212,7 +212,7 @@ async function seed() {
       `Demo seed complete: ${createdUsers} users and ${createdPurchaseOrders} purchase orders created. Existing records were preserved.`,
     );
     console.log(
-      'New accounts use SEED_PASSWORD from the local environment. Login UI/API is still pending.',
+      'New accounts use SEED_PASSWORD from the local environment. Sign in at /login; admin1 can manage Users.',
     );
   } finally {
     storage.destroy();

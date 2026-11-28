@@ -1,6 +1,6 @@
 # Assessment seed data
 
-**Executed locally:** `pnpm db:setup` applied the current migrations and seeded five users, six POs, 18 line items, four submission snapshots, 12 action-history events, and six private PDF objects. Login endpoints/UI are still pending. The seed command itself inserts into existing tables; it never creates/alters tables, applies migrations, resets data, or runs automatically at API startup.
+**Executed locally:** `pnpm db:setup` applied the current migrations and seeded five users, six POs, 18 line items, four submission snapshots, 12 action-history events, and six private PDF objects. Login endpoints/UI and Admin user management are implemented. The seed command itself inserts into existing tables; it never creates/alters tables, applies migrations, resets data, or runs automatically at API startup.
 
 The fixtures/script follow the current schema: one unique `poNumber`, a single submission action, grouped `originalFile` JSON metadata, and a stable internal UUID. `db:setup` applies migrations before seeding; `db:seed` alone expects the schema to be initialized already.
 
@@ -12,9 +12,9 @@ The fixtures/script follow the current schema: one unique `poNumber`, a single s
 | `creator2`  | Creator            | Another creator's records, a mismatch, and a rejection.            |
 | `approver1` | Approver           | Review/decide submitted POs from other users.                      |
 | `lead1`     | Creator + Approver | Verify that a dual-role user cannot decide their own submitted PO. |
-| `admin1`    | Admin              | View every PO without approval/edit capability.                    |
+| `admin1`    | Admin              | Manage other users; view every PO once PO routes are built.        |
 
-The first four accounts are required by the brief. The fifth supports the added Admin requirement. New accounts use `SEED_PASSWORD` from the local environment, hashed individually with bcrypt at cost 12. No plaintext passwords or hashes are committed. Account rows now exist locally; working logins await the authentication endpoints/UI.
+The first four accounts are required by the brief. The fifth supports the added Admin requirement. New accounts use `SEED_PASSWORD` from the local environment, hashed individually with bcrypt at cost 12. No plaintext passwords or hashes are committed. Account rows exist locally and can sign in at `/login` with the existing private `SEED_PASSWORD`. New accounts default to ACTIVE; rerunning seeds preserves changed roles/status/passwords.
 
 The environment generator supplies a random seed password for new setups. For an older `.env`, add a `SEED_PASSWORD` value before running setup (12+ characters and at most 72 UTF-8 bytes). A private random value was added to the current local environment without changing other credentials. When deployed demo accounts are enabled, list their final assessment login details in the submission README as required by the brief.
 

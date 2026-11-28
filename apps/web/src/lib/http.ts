@@ -1,0 +1,104 @@
+import { authSessionSchema, type AuthSession } from '@po/contracts';
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly fields?: Record<string, string>,
+  ) {
+    super(message);
+  }
+}
+
+export async function rawRequest(path: string, options: RequestInit = {}) {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...options,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: options.signal
+        ? AbortSignal.any([options.signal, AbortSignal.timeout(15_000)])
+        : AbortSignal.timeout(15_000),
+      headers: {
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...options.headers,
+      },
+    });
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    throw new ApiError(0, 'The service could not be reached. Please try again.');
+  }
+  const body: unknown = response.status === 204 ? null : await response.json().catch(() => null);
+  if (!response.ok) {
+    const value = body as { message?: unknown; fields?: Record<string, string> } | null;
+    throw new ApiError(
+      response.status,
+      typeof value?.message === 'string' ? value.message : 'The request could not be completed.',
+      value?.fields,
+    );
+  }
+  return body;
+}
+
+export async function withSessionLock<T>(operation: () => Promise<T>): Promise<T> {
+  if (navigator.locks) return navigator.locks.request('po-auth-session', operation);
+  return operation();
+}
+
+let pendingRefresh: Promise<AuthSession> | undefined;
+export function refreshAuthentication() {
+  pendingRefresh ??= withSessionLock(async () => {
+    // Another tab may have refreshed while this tab waited for the lock.
+    try {
+      const current = authSessionSchema.parse(await rawRequest('/api/auth/me'));
+      if (Date.parse(current.accessExpiresAt) > Date.now() + 60_000) return current;
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) throw error;
+    }
+    try {
+      return authSessionSchema.parse(await rawRequest('/api/auth/refresh', { method: 'POST' }));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        // Covers browsers without Web Locks if another tab just rotated the cookies.
+        try {
+          return authSessionSchema.parse(await rawRequest('/api/auth/me'));
+        } catch {
+          /* Keep the original failure. */
+        }
+      }
+      throw error;
+    }
+  })
+    .then((session) => {
+      window.dispatchEvent(new CustomEvent('po:session-updated', { detail: session }));
+      return session;
+    })
+    .finally(() => {
+      pendingRefresh = undefined;
+    });
+  return pendingRefresh;
+}
+
+export async function apiRequest(path: string, options: RequestInit = {}) {
+  try {
+    return await rawRequest(path, options);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      try {
+        await refreshAuthentication();
+        return await rawRequest(path, options);
+      } catch (retryError) {
+        if (retryError instanceof ApiError && retryError.status === 401)
+          window.dispatchEvent(new Event('po:session-ended'));
+        throw retryError;
+      }
+    }
+    if (error instanceof ApiError && error.status === 403)
+      window.dispatchEvent(new Event('po:session-check'));
+    throw error;
+  }
+}
+
+export const errorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : 'Something went wrong. Please try again.';

@@ -1,6 +1,6 @@
 # Architecture and library plan
 
-Updated 2026-11-28 following the user's preferences. The React/NestJS workspace, shared packages, public health API/screen, and initial Prisma schema/migrations exist. Login, PO workflow endpoints, and PDF extraction remain planned.
+Updated 2026-11-28 following the user's preferences. The React/NestJS workspace, shared packages, public health API/screen, and initial Prisma schema/migrations exist. Login/logout, account-status enforcement, and Admin Users are implemented. PO workflow endpoints and PDF extraction remain planned.
 
 ## Structure and responsibilities
 
@@ -10,7 +10,7 @@ Use NestJS with its Express adapter. Organize the API into Auth, Users, Purchase
 
 ## Selected library versions
 
-Checked against public npm registry metadata and primary documentation on 2026-11-28. Workspace, frontend, health, and Prisma dependencies are installed and locked; authentication/forms/PDF libraries below are planned pins. Keep Nest framework packages aligned, Prisma CLI/client/adapter aligned, and related frontend plugins compatible.
+Checked against public npm registry metadata and primary documentation on 2026-11-28. Workspace, frontend, health, and Prisma dependencies are installed and locked; forms/PDF libraries below are planned pins; the authentication packages are installed. Keep Nest framework packages aligned, Prisma CLI/client/adapter aligned, and related frontend plugins compatible.
 
 | Area                            | Packages and selected versions                                                                                                            |
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -45,7 +45,7 @@ Supporting type packages will match the selected runtime and libraries; specific
 - Prisma CLI's `latest` tag currently resolves to **8.0.0-rc.36**, while the stable client and pg adapter are **7.10.1**. Pin all three to 7.10.1 rather than installing each package's latest tag. Prisma 8 documentation describes different packages and must not be mixed with Prisma 7 setup.
 - Prisma 7 requires a database driver adapter. Use `@prisma/adapter-pg` with `pg`, an explicit generated-client output, and `prisma.config.ts` for CLI environment/configuration. Configure migration and runtime connection URLs separately if the hosted database requires it.
 - Vite 8.4.0 matches plugin-react 6.3.0; Vitest 5.1.2 accepts Vite 8. React Router 8.5.3 requires React 19.2.7 or newer, satisfied by 19.3.1. Resolver 7.0.9 accepts React Hook Form 7.55+ and Zod 4.
-- NestJS 12 supports Zod through its built-in `StandardSchemaValidationPipe` and schema-aware parameter decorators. Use this instead of duplicating shared schemas as class-validator DTOs.
+- NestJS 12 supports Zod through its built-in `StandardSchemaValidationPipe` and schema-aware parameter decorators. Use shared Zod parsing instead of duplicating schemas as class-validator DTOs. The current auth/users slice uses a small parser to retain field-keyed errors.
 - Preserve Nest's legacy decorator metadata for dependency injection: TypeScript decorator settings for builds, and SWC's matching legacy-decorator/metadata transform for API tests. The plain frontend transform is insufficient for this. Avoid using a default `tsx` development setup that drops required metadata.
 - Bcrypt 6 supports the chosen Node runtime and publishes ARM64/Linux/macOS native builds. Use its async API, and reject passwords exceeding bcrypt's 72-byte UTF-8 limit instead of silently truncating them.
 - PostgreSQL 17 is a maintained release and a conservative hosted-provider target. The selected Docker tags exist for ARM64, matching this Mac. RustFS 1.0.7 is a stable release; MinIO's upstream repository is archived, so it is not the default local store.
@@ -63,22 +63,23 @@ Use a random opaque refresh token with only its cryptographic digest stored in a
 
 ## Authorization with NestJS
 
-Register the planned JWT authentication guard globally via `APP_GUARD`; use an explicit public decorator for login and health. It attaches a trusted actor to the request after checking current account/session state. Routes then use the implemented `@Roles('CREATOR')` or `@Roles('APPROVER')` decorator and `RolesGuard`. Business routes must declare a role; global authentication must protect routes by default.
+Register the JWT authentication guard globally via `APP_GUARD`; use an explicit public decorator for login and health. It attaches a trusted actor to the request after checking current account/session state. Routes then use the implemented `@Roles('CREATOR')` or `@Roles('APPROVER')` decorator and `RolesGuard`. Business routes must declare a role; global authentication must protect routes by default.
 
-`PurchaseOrderPolicy` evaluates ownership and current state. Store roles as a PostgreSQL enum array on `users` so Creator+Approver grants both workspaces. Admin grants read access to all POs; it does not grant approval or bypass the own-PO restriction. Keep workflow-state failures distinguishable from permission failures. Authentication and PO route wiring are not implemented yet.
+`PurchaseOrderPolicy` evaluates ownership and current state. Store roles as a PostgreSQL enum array on `users` so Creator+Approver grants both workspaces. Admin grants read access to all POs; it does not grant approval or bypass the own-PO restriction. Keep workflow-state failures distinguishable from permission failures. Authentication and Admin Users are implemented; PO route wiring remains pending. See [authentication](AUTHENTICATION.md) for exact session, status, and self-edit behavior.
 
-| Operation                        | Required conditions                                                          |
-| -------------------------------- | ---------------------------------------------------------------------------- |
-| Create                           | Creator capability; creator ID always comes from authenticated actor         |
-| Read own PO                      | Creator capability and matching creator ID                                   |
-| Read all POs                     | Admin role                                                                   |
-| Approval inbox/read for decision | Approver capability and SUBMITTED status                                     |
-| Edit                             | Creator capability, own PO, DRAFT or REJECTED                                |
-| Submit/resubmit                  | Creator capability, own PO, DRAFT or REJECTED, valid server-side checks      |
-| Approve/reject                   | Approver capability, different creator, SUBMITTED; rejection reason required |
-| View original PDF/history        | Same visibility policy as its PO                                             |
+| Operation                        | Required conditions                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------------------- |
+| Create                           | Creator capability; creator ID always comes from authenticated actor                  |
+| Read own PO                      | Creator capability and matching creator ID                                            |
+| Read all POs                     | Admin role                                                                            |
+| Approval inbox/read for decision | Approver capability and SUBMITTED status                                              |
+| Reviewed PO                      | Approver capability, currently APPROVED/REJECTED, with a decision event by this actor |
+| Edit                             | Creator capability, own PO, DRAFT or REJECTED                                         |
+| Submit/resubmit                  | Creator capability, own PO, DRAFT or REJECTED, valid server-side checks               |
+| Approve/reject                   | Approver capability, different creator, SUBMITTED; rejection reason required          |
+| View original PDF/history        | Same visibility policy as its PO                                                      |
 
-Scope list queries by trusted actor permissions. Recheck resource policies inside the Prisma transaction against the current document/revision. Update status conditionally and insert its audit event in that same transaction. A route guard alone cannot prevent a state change between authorization and write. Use revision checks for stale edits and racing submissions too.
+Use All (Admin), Mine (Creator), Pending review and Reviewed (Approver) tabs, combined for multiple roles. Mine groups Draft/Rejected first, Submitted next, Approved last. Reviewed requires a persisted decision by that actor and a current Approved/Rejected state. Scope list queries by trusted actor permissions. Recheck resource policies inside the Prisma transaction against the current document/revision. Update status conditionally and insert its audit event in that same transaction. A route guard alone cannot prevent a state change between authorization and write. Use revision checks for stale edits and racing submissions too.
 
 Return 401 for missing/invalid auth, 404 for inaccessible PO IDs, 403 for forbidden actions on visible records, 409 for duplicate numbers or stale/invalid transitions, and structured field validation errors. Audit events use server timestamps and actor IDs. Use a restricted runtime database role, with audit SELECT/INSERT but no UPDATE/DELETE, separately from migration credentials.
 
