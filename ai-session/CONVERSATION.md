@@ -2990,3 +2990,33 @@ I’m finalizing the merged transcript and submission handoff now. I’ll finish
 Session: Interface and PDF refinements (`01a22285-8231-7853-8dbd-bdbdcdab39b6`), entry 1044.
 
 The credential check found no configured secrets in the pending text files. I’m staging the changes for `main`; the final OCR checks and production build are still running.
+
+## 385. User — 2026-11-28T16:20:35.910Z
+
+Session: Deployment, testing, and submission (`01a2225b-f98f-7bb2-ab52-58a0a55b907a`), entry 925.
+
+focus on having an architecture model like asked please
+
+## 386. User — 2026-11-28T16:20:36.038Z
+
+Session: Deployment, testing, and submission (`01a2225b-f98f-7bb2-ab52-58a0a55b907a`), entry 926.
+
+but do it fast
+
+## 387. Assistant — 2026-11-28T16:20:44.585Z
+
+Session: Deployment, testing, and submission (`01a2225b-f98f-7bb2-ab52-58a0a55b907a`), entry 927.
+
+I’ll expand the README’s architecture diagram to show the frontend, API permission checks, PDF/OCR processing, PostgreSQL, and private storage, followed by the upload-to-approval request journey.
+
+## 388. Assistant — 2026-11-28T16:21:39.813Z
+
+Session: Interface and PDF refinements (`01a22285-8231-7853-8dbd-bdbdcdab39b6`), entry 1055.
+
+The production build passed, along with 29 targeted API tests and 10 PO editor tests. The code commit is created. I’m including the documentation updates that arrived during those checks, then pushing to `origin/main`.
+
+## 389. Assistant — 2026-11-28T16:21:48.934Z
+
+Session: Deployment, testing, and submission (`01a2225b-f98f-7bb2-ab52-58a0a55b907a`), entry 934.
+
+The README now has the architecture diagram and a four-step request journey: sign-in, PDF extraction, save/submit, and approval/audit. The four-session transcript merge passed its checksum checks, and the credential scan found no known credentials remaining. I’m including the final handoff messages in the export.

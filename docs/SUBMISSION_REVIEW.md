@@ -56,7 +56,7 @@ Reviewed on **28 November 2026**, using the local workspace and the signed-in Re
 
 ### A5. Final verification must use the combined code
 
-**Evidence from this review:** on Node 24.22.3, workspace TypeScript and production builds passed initially and again with the local OCR and OpenAI fallback services present. The test run passed 13 domain tests, 18 frontend tests, and 32 API tests; five API health HTTP tests were blocked by `listen EPERM` in the sandbox. The rerun requesting localhost permission was not executed because automatic approval review hit a quota limit. New OCR tests added afterward are outside that recorded test result. The OCR chat reports passing the real fourth sample; hosted OCR remains unverified.
+**Evidence from this review:** on Node 24.22.3, workspace TypeScript and production builds passed initially and again with the local OCR and OpenAI fallback services present. The test run passed 13 domain tests, 18 frontend tests, and 41 API tests; five API health HTTP tests were blocked by `listen EPERM` in the sandbox. The rerun requesting localhost permission was not executed because automatic approval review hit a quota limit. The latest API run included the local OCR tests. Hosted OCR remains unverified.
 
 **Completion criterion:** rerun `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm format:check` after the shared workspace is stable. Execute the HTTP tests in an environment that permits temporary localhost ports. Preserve the actual pass/fail/skip counts. Do not treat a permission failure as either a code regression or a pass.
 

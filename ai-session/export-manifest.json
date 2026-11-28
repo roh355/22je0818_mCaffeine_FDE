@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-11-28T16:20:51.994665+00:00",
+  "generated_at_utc": "2026-11-28T16:22:02.464702+00:00",
   "format": "Redacted visible conversation with textual tool activity; not an unedited runtime export",
   "credential_rotation": "Not verified; no claim that credentials have been rotated",
   "multiple_sessions": "The author used concurrent project chats for planning, deployment, workflow, and interface work. No usage-limit justification has been established.",
@@ -38,21 +38,21 @@
       "file": "02-deployment.md",
       "area": "Deployment, testing, and submission",
       "session_id": "01a2225b-f98f-7bb2-ab52-58a0a55b907a",
-      "source_record_count": 3591,
-      "source_snapshot_sha256": "8e40e89fc449f53cd2d189c95f926c03f3a7aaa830d1c097e710ad20fdc79a6f",
-      "source_end_utc": "2026-11-28T16:20:14.107Z",
-      "export_sha256": "344747926cbe25666ccd28d4157b505af5b094565d4ae66123d2253ab5c06e9f",
-      "export_bytes": 2582303,
+      "source_record_count": 3641,
+      "source_snapshot_sha256": "ba5e56971840d271d35c345c6396d316e38e2d4182dd5c8403e1f18085736867",
+      "source_end_utc": "2026-11-28T16:21:52.212Z",
+      "export_sha256": "c269f67bd707602616d29cb698b6cedcfa743f02cfe88fa94acaa88867110352",
+      "export_bytes": 2600113,
       "included": {
-        "user": 22,
-        "assistant": 62,
-        "tool_request": 419,
-        "tool_response": 419
+        "user": 24,
+        "assistant": 64,
+        "tool_request": 424,
+        "tool_response": 424
       },
       "excluded_record_types": {
         "internal_messages": 11,
         "machine_context_only": 1,
-        "reasoning": 596
+        "reasoning": 601
       },
       "redactions": {
         "BINARY_ATTACHMENT": 2,
@@ -63,9 +63,9 @@
         "URL_CREDENTIAL": 4,
         "OPAQUE_BASE64": 1,
         "DATABASE_URL": 4,
-        "OPAQUE_HEX": 104,
+        "OPAQUE_HEX": 105,
         "EMAIL": 66,
-        "HOME_PATH": 452,
+        "HOME_PATH": 459,
         "PRIVATE_ASSESSMENT_EXTRACT": 6
       }
     },
@@ -99,21 +99,21 @@
       "file": "04-interface.md",
       "area": "Interface and PDF refinements",
       "session_id": "01a22285-8231-7853-8dbd-bdbdcdab39b6",
-      "source_record_count": 4232,
-      "source_snapshot_sha256": "bf9b431b7cb91472609c8f489bb65d454fa9ddeba8bac5e77429f129cb1f653e",
-      "source_end_utc": "2026-11-28T16:20:43.220Z",
-      "export_sha256": "5d2d183eb2819457679f0edc93d8cf904cfa481a549d54951180fc3933053d25",
-      "export_bytes": 2756949,
+      "source_record_count": 4274,
+      "source_snapshot_sha256": "5922c5bf9f0e62e93b4a56fe913a38ef3f286236866caf30fab7c386ea70459d",
+      "source_end_utc": "2026-11-28T16:21:58.910Z",
+      "export_sha256": "a09a4f28d69d4fa4015ddac14c726cde298415fb4c9e89c750f61e89a5e4e051",
+      "export_bytes": 2797446,
       "included": {
         "user": 46,
-        "assistant": 96,
-        "tool_request": 453,
-        "tool_response": 452
+        "assistant": 97,
+        "tool_request": 458,
+        "tool_response": 458
       },
       "excluded_record_types": {
         "internal_messages": 24,
         "machine_context_only": 2,
-        "reasoning": 683
+        "reasoning": 688
       },
       "redactions": {
         "BINARY_ATTACHMENT": 1,
@@ -126,16 +126,16 @@
   ],
   "merged": {
     "file": "TRANSCRIPT.md",
-    "entries": 3303,
-    "bytes": 9691596,
-    "sha256": "ebccb1983d1e165549d952af67c9ea4a1950629237ac673143747024bf3379c1",
+    "entries": 3329,
+    "bytes": 9752431,
+    "sha256": "f88ff92a517166692f1f8a8ad7b4d9363f672f109cfc56a424eaa04ace8f8fe7",
     "order": "Recorded UTC timestamp, session ID, then per-session entry order"
   },
   "reading_copy": {
     "file": "CONVERSATION.md",
-    "entries": 384,
-    "bytes": 192139,
-    "sha256": "5b2a0de8c5dc44fef50c8e1d00af351e7746b219782e23f09c7b2aa7dbbbf5f5"
+    "entries": 389,
+    "bytes": 193673,
+    "sha256": "e4cbf78ad427a61fe2fd785eead3cb5757c4fd3ca43bef1a7e5e7000bd1024fb"
   },
   "redaction_totals": {
     "BINARY_ATTACHMENT": 32,
@@ -156,9 +156,9 @@
     "AWS_KEY": 0,
     "JWT": 0,
     "PASSWORD_HASH": 0,
-    "OPAQUE_HEX": 136,
+    "OPAQUE_HEX": 137,
     "EMAIL": 83,
-    "HOME_PATH": 2083,
+    "HOME_PATH": 2090,
     "PRIVATE_ASSESSMENT_EXTRACT": 8
   }
 }
