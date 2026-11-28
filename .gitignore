@@ -1,0 +1,60 @@
+# Local environment and secrets; commit only a names-only example.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+service-account*.json
+.aws/
+.ssh/
+
+# PDFs are private by default. Only these supplied sample fixtures are allowed.
+*.[pP][dD][fF]
+!/sample_1_digital.pdf
+!/sample_2_mismatch.pdf
+!/sample_3_resent.pdf
+!/sample_4_garbled.pdf
+
+# Also exclude renamed/derived copies that retain the brief's title.
+*Technical Assignment*
+
+# Dependencies, generated output, and local deployment state.
+node_modules/
+.next/
+out/
+dist/
+build/
+.turbo/
+.cache/
+.vercel/
+.netlify/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+__pycache__/
+*.py[cod]
+.venv/
+
+# Uploaded documents and temporary artifacts belong outside version control.
+uploads/
+tmp/
+temp/
+output/
+*.log
+
+# Raw transcript exports stay local until prepared for submission.
+/ai-session/*
+!/ai-session/README.md
+
+# Machine/editor files.
+.DS_Store
+._*
+.idea/
+.vscode/
+*.swp
+*.swo
+.codex/
