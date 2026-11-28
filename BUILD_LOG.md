@@ -24,6 +24,13 @@ Keep entries for decisions that affect the design, meaningful milestones, and is
 - Added this log, a transcript-folder guide, and repository ignore rules. Application implementation has not started.
 - Initialized the local repository on `main`. Checked Git's ignore rules: the original brief, an arbitrarily renamed PDF, a title-preserving text extract, local environment files, uploads, and raw transcript exports are excluded. The four supplied samples and documentation remain eligible for version control; `.env.example` is allowed.
 
+## 2026-11-28 — Sample organization and stack proposal
+
+- **Change:** Moved the four supplied PO fixtures into `samples/` and narrowed the PDF allowlist to those exact paths. The assessment brief remains outside version control.
+- **Architecture discussion:** The user prefers separate TypeScript frontend/backend applications and shared models/validation. Proposed React/Vite and Fastify in a pnpm workspace, with browser-safe contracts/domain packages. Separation clarifies responsibilities; server-side authorization is required with either this design or Next.js.
+- **Design details:** Added `docs/STACK_PLAN.md` with a concrete library shortlist, auth and deployment boundaries, transaction/audit handling, and PDF/manual-entry strategy. It is a proposal; no dependencies or application code have been added.
+- **Evidence:** Checked the new sample paths and ignore behavior. Git still excludes the original brief and other PDFs, including files placed in `samples/`. Consulted primary library documentation for the proposed stack.
+
 ## Entry format for future updates
 
 ### YYYY-MM-DD — Short title

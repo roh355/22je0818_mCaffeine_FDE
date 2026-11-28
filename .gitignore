@@ -13,10 +13,10 @@ service-account*.json
 
 # PDFs are private by default. Only these supplied sample fixtures are allowed.
 *.[pP][dD][fF]
-!/sample_1_digital.pdf
-!/sample_2_mismatch.pdf
-!/sample_3_resent.pdf
-!/sample_4_garbled.pdf
+!/samples/sample_1_digital.pdf
+!/samples/sample_2_mismatch.pdf
+!/samples/sample_3_resent.pdf
+!/samples/sample_4_garbled.pdf
 
 # Also exclude renamed/derived copies that retain the brief's title.
 *Technical Assignment*
