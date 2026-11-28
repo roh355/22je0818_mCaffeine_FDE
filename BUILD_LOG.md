@@ -41,6 +41,7 @@ Keep entries for decisions that affect the design, meaningful milestones, and is
 - **Visual direction:** Minimal accounting ledger, thin borders, restrained status colors, IBM Plex Mono for structure/figures, Plex Sans for longer text, and sparse labeled Lucide icons.
 - **Identity and publication:** User supplied Rohan Sony, admission number `22je0818`, and authorized creating a public GitHub repository using the logged-in CLI account. Added an honest project-status README with that identity and current setup instructions.
 - **Remote:** Created `https://github.com/roh355/22je0818_mCaffeine_FDE` under the active `roh355` account and connected `origin`. Before publishing, checked intended text files and existing history for generated credentials and reviewer contacts, and confirmed historical PDFs are only the four allowed samples. The private brief, local `.env`, and raw transcript remain excluded.
+- **Issue and fix:** The first push used a different account from Git's existing HTTPS credential helper and failed with 403. Retried successfully with the active GitHub CLI credentials, then configured this repository's credential helper to use `gh` for future pushes. Global Git authentication settings were left unchanged. `main` now tracks `origin/main`.
 
 ## Entry format for future updates
 
