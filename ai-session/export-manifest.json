@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-11-28T16:17:30.378817+00:00",
+  "generated_at_utc": "2026-11-28T16:20:51.994665+00:00",
   "format": "Redacted visible conversation with textual tool activity; not an unedited runtime export",
   "credential_rotation": "Not verified; no claim that credentials have been rotated",
   "multiple_sessions": "The author used concurrent project chats for planning, deployment, workflow, and interface work. No usage-limit justification has been established.",
@@ -38,21 +38,21 @@
       "file": "02-deployment.md",
       "area": "Deployment, testing, and submission",
       "session_id": "01a2225b-f98f-7bb2-ab52-58a0a55b907a",
-      "source_record_count": 3522,
-      "source_snapshot_sha256": "d49d46d11fe588f5453de556289d72635dce7f36d1932a14121a695d53f73b48",
-      "source_end_utc": "2026-11-28T16:17:26.703Z",
-      "export_sha256": "3f405c84ff2a48e267ee11aeefe57e5d395b6846ee79f920f9bf7723eb651182",
-      "export_bytes": 2508965,
+      "source_record_count": 3591,
+      "source_snapshot_sha256": "8e40e89fc449f53cd2d189c95f926c03f3a7aaa830d1c097e710ad20fdc79a6f",
+      "source_end_utc": "2026-11-28T16:20:14.107Z",
+      "export_sha256": "344747926cbe25666ccd28d4157b505af5b094565d4ae66123d2253ab5c06e9f",
+      "export_bytes": 2582303,
       "included": {
-        "user": 20,
-        "assistant": 58,
-        "tool_request": 412,
-        "tool_response": 412
+        "user": 22,
+        "assistant": 62,
+        "tool_request": 419,
+        "tool_response": 419
       },
       "excluded_record_types": {
         "internal_messages": 11,
         "machine_context_only": 1,
-        "reasoning": 591
+        "reasoning": 596
       },
       "redactions": {
         "BINARY_ATTACHMENT": 2,
@@ -63,10 +63,10 @@
         "URL_CREDENTIAL": 4,
         "OPAQUE_BASE64": 1,
         "DATABASE_URL": 4,
-        "OPAQUE_HEX": 96,
+        "OPAQUE_HEX": 104,
         "EMAIL": 66,
-        "HOME_PATH": 439,
-        "PRIVATE_ASSESSMENT_EXTRACT": 5
+        "HOME_PATH": 452,
+        "PRIVATE_ASSESSMENT_EXTRACT": 6
       }
     },
     {
@@ -99,43 +99,43 @@
       "file": "04-interface.md",
       "area": "Interface and PDF refinements",
       "session_id": "01a22285-8231-7853-8dbd-bdbdcdab39b6",
-      "source_record_count": 4156,
-      "source_snapshot_sha256": "075e4d3cb4fe859b733e7bc9cec27b57170d3ad8f06f40364eeac8912c296985",
-      "source_end_utc": "2026-11-28T16:16:14.245Z",
-      "export_sha256": "42636dd76b8d9af9ec13980d792b90a107d213498547e9ba77c146332ded6d6d",
-      "export_bytes": 2713264,
+      "source_record_count": 4232,
+      "source_snapshot_sha256": "bf9b431b7cb91472609c8f489bb65d454fa9ddeba8bac5e77429f129cb1f653e",
+      "source_end_utc": "2026-11-28T16:20:43.220Z",
+      "export_sha256": "5d2d183eb2819457679f0edc93d8cf904cfa481a549d54951180fc3933053d25",
+      "export_bytes": 2756949,
       "included": {
-        "user": 45,
-        "assistant": 93,
-        "tool_request": 443,
-        "tool_response": 443
+        "user": 46,
+        "assistant": 96,
+        "tool_request": 453,
+        "tool_response": 452
       },
       "excluded_record_types": {
-        "internal_messages": 23,
+        "internal_messages": 24,
         "machine_context_only": 2,
-        "reasoning": 675
+        "reasoning": 683
       },
       "redactions": {
         "BINARY_ATTACHMENT": 1,
         "OPAQUE_BASE64": 17,
-        "OPAQUE_HEX": 2,
+        "OPAQUE_HEX": 5,
         "EMAIL": 12,
-        "HOME_PATH": 642
+        "HOME_PATH": 657
       }
     }
   ],
   "merged": {
     "file": "TRANSCRIPT.md",
-    "entries": 3260,
-    "bytes": 9570411,
-    "sha256": "d84d66b80e5de5467783d4bb4d53511eca9996f32d1b579a4bf497997ec8bf86",
+    "entries": 3303,
+    "bytes": 9691596,
+    "sha256": "ebccb1983d1e165549d952af67c9ea4a1950629237ac673143747024bf3379c1",
     "order": "Recorded UTC timestamp, session ID, then per-session entry order"
   },
   "reading_copy": {
     "file": "CONVERSATION.md",
-    "entries": 374,
-    "bytes": 189124,
-    "sha256": "b91d197b37231f54c13a821c02e9e47408093d7675962b020cbf049c32ca3a32"
+    "entries": 384,
+    "bytes": 192139,
+    "sha256": "5b2a0de8c5dc44fef50c8e1d00af351e7746b219782e23f09c7b2aa7dbbbf5f5"
   },
   "redaction_totals": {
     "BINARY_ATTACHMENT": 32,
@@ -156,9 +156,9 @@
     "AWS_KEY": 0,
     "JWT": 0,
     "PASSWORD_HASH": 0,
-    "OPAQUE_HEX": 125,
+    "OPAQUE_HEX": 136,
     "EMAIL": 83,
-    "HOME_PATH": 2055,
-    "PRIVATE_ASSESSMENT_EXTRACT": 7
+    "HOME_PATH": 2083,
+    "PRIVATE_ASSESSMENT_EXTRACT": 8
   }
 }

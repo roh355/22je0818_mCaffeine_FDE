@@ -7,6 +7,8 @@ Individual mCaffeine / PEP Brands FDE assessment project
 **Sign in:** [Open login](https://po-approvals-web.onrender.com/login) · **API health:** [Public health endpoint](https://po-approvals-api.onrender.com/health)<br>
 **Source:** [roh355/22je0818_mCaffeine_FDE](https://github.com/roh355/22je0818_mCaffeine_FDE)
 
+[Submission handoff](SUBMISSION.md) · [Merged AI conversation](ai-session/CONVERSATION.md)
+
 An internal purchase-order workspace for creating POs, checking PDF data, and recording approval decisions. The app is deployed with a React frontend and NestJS API on Render, PostgreSQL on Render, and private S3-compatible object storage on Supabase.
 
 ## Demo accounts
@@ -36,19 +38,41 @@ The list below describes repository source. See [submission review](docs/SUBMISS
 
 Six synthetic demo POs (three items each) are seeded across the four workflow states. Their attached sample PDFs demonstrate private-file storage; the PDF contents do not match those synthetic records. Use the sample PDFs separately to demonstrate extraction behavior.
 
-## Request journey
+## Architecture and request journey
 
 ```mermaid
 flowchart LR
-    B[Browser: React] -->|Cookie-authenticated upload| A[NestJS API]
-    A -->|Check user, role, PO ownership| P[PO policy and validation]
-    A -->|Store original PDF| S[(Private Supabase S3 storage)]
-    A -->|PO, items, revisions, actions| D[(Render PostgreSQL)]
-    P -->|PDF.js text extraction and checks| A
-    A -->|Editable preview or saved workflow result| B
+    U[Creator / Approver / Admin] --> W
+    subgraph FRONTEND[Render static site]
+        W[React + Vite + TypeScript\nForms, PDF review, approval history]
+    end
+    subgraph BACKEND[Render web service: NestJS API]
+        G[Authentication and role guards\nJWT cookies + active session check]
+        P[PO policy and services\nOwnership, state, validation, transactions]
+        X[PDF extraction\nPDF.js text → local Tesseract OCR]
+        H[Public health endpoint]
+        G --> P
+        P --> X
+    end
+    W -->|HTTPS REST + credentials| G
+    W -->|Anonymous health request| H
+    P -->|Prisma: users, sessions, POs, items, snapshots, actions| D[(Render PostgreSQL)]
+    G -->|Session lookup| D
+    P -->|AWS SDK: original PDF| S[(Private Supabase S3 storage)]
+    X -.->|Optional configured fallback: PDF sent externally| O[OpenAI Responses API]
+    H -->|Dependency probes| D
+    H -->|Dependency probe| S
+    P -->|Authorized PDF stream / JSON result| W
 ```
 
-On upload, the API checks the session, Creator role, PO ownership/state, file size, and PDF signature. It stores the original privately and uses PDF.js to extract positioned text into an editable preview. The creator reviews/corrects the fields and submits. The API validates the persisted PO again, relies on PostgreSQL's unique constraint for PO numbers, and records the state change, reviewed snapshot, and action history transactionally. An authorized Approver can open the stored PDF and approve or reject; rejection requires a reason. The server rejects a creator's own decision even if the caller bypasses the UI.
+**Request journey:**
+
+1. **Sign in:** the browser sends credentials to the API. The API checks the bcrypt hash, creates a revocable database session, and issues authentication cookies. Protected requests check the session and role on the server.
+2. **Upload and extract:** a Creator uploads a PDF. The API checks ownership/state, the 5 MiB limit, and PDF signature; stores the original privately; then extracts positioned text, falling back to local OCR when needed. It returns candidate fields and warnings for review.
+3. **Review, save, submit:** the Creator corrects fields and saves the draft, then submits it. The API checks the persisted fields and arithmetic, enforces unique PO numbers in PostgreSQL, locks the record, and commits the new state, submission snapshot, and action history in one transaction.
+4. **Decide and audit:** another authorized Approver retrieves the PO and its protected PDF, then approves or rejects it with a reason. The API checks visibility, role, current state, and the own-PO decision prohibition again. It records the decision transactionally. A rejected PO can be corrected and resubmitted under the same ID.
+
+The browser never receives database or storage credentials. PDF reads pass through API authorization. The frontend and API currently use separate Render origins; the cookie deployment issue is documented in the [submission review](docs/SUBMISSION_REVIEW.md#a1-production-cookie-configuration-conflicts-with-separate-render-sites).
 
 The parser accepts dates in day-month-year formats and common Indian currency formatting. It checks for usable extracted fields and returns warnings when it cannot read them. It is tuned to the supplied digital templates; unfamiliar layouts and scanned documents may need manual entry. The new local OCR path renders pages and reads them with a bundled English Tesseract model; uncertain output still requires review. The optional OpenAI path sends the PDF to that external service when configured, and must pass the same review and server validation.
 

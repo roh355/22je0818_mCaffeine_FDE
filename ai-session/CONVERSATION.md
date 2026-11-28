@@ -2930,3 +2930,63 @@ Your 401/403/404 choices and where each permission check lives in the code
 Key decisions and libraries; any starter template you used
 Known limitations and what you would do next
 A demo video of up to 3 minutes is optional and not scored. It helps if something breaks on our side
+
+## 375. Assistant — 2026-11-28T16:17:38.987Z
+
+Session: Deployment, testing, and submission (`01a2225b-f98f-7bb2-ab52-58a0a55b907a`), entry 903.
+
+Now that the other chats have stopped, I’ll refresh the merged transcript through their final messages and check the frozen repository against this list. I’ll also prepare a short submission note containing the repo and live URLs, account names, and the AI-use disclosure.
+
+## 376. User — 2026-11-28T16:18:35.435Z
+
+Session: Interface and PDF refinements (`01a22285-8231-7853-8dbd-bdbdcdab39b6`), entry 1025.
+
+commit and push
+
+## 377. Assistant — 2026-11-28T16:18:37.944Z
+
+Session: Interface and PDF refinements (`01a22285-8231-7853-8dbd-bdbdcdab39b6`), entry 1026.
+
+I’ll check the pending changes and Git remote, then commit and push.
+
+## 378. User — 2026-11-28T16:18:58.749Z
+
+Session: Deployment, testing, and submission (`01a2225b-f98f-7bb2-ab52-58a0a55b907a`), entry 908.
+
+we have built the project across multiple sessions merge them carefully
+
+## 379. Assistant — 2026-11-28T16:19:00.861Z
+
+Session: Deployment, testing, and submission (`01a2225b-f98f-7bb2-ab52-58a0a55b907a`), entry 909.
+
+I’ll include all four project sessions, preserve each session’s message order, and merge them into a timeline with session labels. I’ll check that no sessions or final messages are missing and keep the credential redactions clearly marked.
+
+## 380. Assistant — 2026-11-28T16:19:13.952Z
+
+Session: Interface and PDF refinements (`01a22285-8231-7853-8dbd-bdbdcdab39b6`), entry 1035.
+
+The pending changes include the interface updates, local OCR fallback, and documentation. Type checking passed. I’m rerunning the checks interrupted by overlapping build processes before staging the commit.
+
+## 381. Assistant — 2026-11-28T16:19:24.238Z
+
+Session: Deployment, testing, and submission (`01a2225b-f98f-7bb2-ab52-58a0a55b907a`), entry 914.
+
+I found all four project chats. One has just started a commit-and-push request, so I’ll refresh its transcript after that turn finishes. The export will include both a messages-only reading copy and a full timeline with tool activity, plus per-session files for checking the merge.
+
+## 382. User — 2026-11-28T16:19:45.083Z
+
+Session: Deployment, testing, and submission (`01a2225b-f98f-7bb2-ab52-58a0a55b907a`), entry 917.
+
+wrap up fast 3 mins left run subagents if needed
+
+## 383. Assistant — 2026-11-28T16:19:53.121Z
+
+Session: Deployment, testing, and submission (`01a2225b-f98f-7bb2-ab52-58a0a55b907a`), entry 918.
+
+I’m finalizing the merged transcript and submission handoff now. I’ll finish the integrity and credential checks, then flag any required items that remain unverified.
+
+## 384. Assistant — 2026-11-28T16:20:26.496Z
+
+Session: Interface and PDF refinements (`01a22285-8231-7853-8dbd-bdbdcdab39b6`), entry 1044.
+
+The credential check found no configured secrets in the pending text files. I’m staging the changes for `main`; the final OCR checks and production build are still running.

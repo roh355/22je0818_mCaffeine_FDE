@@ -4,19 +4,20 @@
 
 The checks below were run on **28 November 2026** with Node.js **24.22.3**. A subsequent combined-source typecheck and production build also passed after the local OCR and OpenAI services were present. Concurrent chats continued working during the review, so a final frozen submission tree still needs its recorded checks.
 
-| Check                      | Recorded result                         | Scope                                                                                                    |
-| -------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `pnpm typecheck`           | Passed                                  | Repeated successfully with local OCR and OpenAI services present                                         |
-| `pnpm build`               | Passed                                  | Repeated successfully with local OCR and OpenAI services present                                         |
-| Domain tests               | 13 passed                               | Exact money parsing/formatting cases                                                                     |
-| Frontend tests             | 18 passed                               | Session recovery, health display, PO editor/history/creation behavior                                    |
-| API tests                  | 32 passed; 5 could not run successfully | Five health HTTP tests hit `listen EPERM` because this sandbox cannot bind localhost ports               |
-| Permission retry           | Not executed                            | Automatic approval review reported a quota failure                                                       |
-| Live health screen         | All dependencies operational            | Public API/database/object-store connectivity; no authenticated workflow claimed                         |
-| Render deployment settings | Both services use **On Commit**         | Both dashboards still reported deployed commit `8596f43`                                                 |
-| Credential scan            | No configured long credentials found    | Exact-value scan of intended text files and Git historical blobs; not proof against every unknown secret |
+| Check                      | Recorded result                         | Scope                                                                                                                     |
+| -------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm typecheck`           | Passed                                  | Repeated successfully with local OCR and OpenAI services present                                                          |
+| `pnpm build`               | Passed                                  | Repeated successfully with local OCR and OpenAI services present                                                          |
+| Domain tests               | 13 passed                               | Exact money parsing/formatting cases                                                                                      |
+| Frontend tests             | 18 passed                               | Session recovery, health display, PO editor/history/creation behavior                                                     |
+| API tests                  | 41 passed; 5 could not run successfully | Five health HTTP tests hit `listen EPERM` because this sandbox cannot bind localhost ports                                |
+| Permission retry           | Not executed                            | Automatic approval review reported a quota failure                                                                        |
+| `pnpm format:check`        | Failed                                  | Seven source files reported formatting differences in the final check; documentation formatting can be applied separately |
+| Live health screen         | All dependencies operational            | Public API/database/object-store connectivity; no authenticated workflow claimed                                          |
+| Render deployment settings | Both services use **On Commit**         | Both dashboards still reported deployed commit `8596f43`                                                                  |
+| Credential scan            | No configured long credentials found    | Exact-value scan of intended text files and Git historical blobs; not proof against every unknown secret                  |
 
-The API tests mock database/storage dependencies. PDF fixture tests read the supplied PDFs. New OCR integration tests exercise a local English model, but their final result belongs to the concurrent OCR work and must be recorded after that work finishes.
+The API tests mock database/storage dependencies. PDF fixture tests read the supplied PDFs. The final API run included the OCR tests: 41 passed across eight files; the five health HTTP tests remained blocked by localhost permissions.
 
 ## Run the checks
 
