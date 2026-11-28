@@ -5,6 +5,7 @@ import { validateEnvironment } from './config/environment.js';
 import { HealthModule } from './health/health.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { UsersModule } from './users/users.module.js';
+import { PurchaseOrdersModule } from './purchase-orders/purchase-orders.module.js';
 import { APP_FILTER } from '@nestjs/core';
 import { ApiExceptionFilter } from './common/api-exception.filter.js';
 
@@ -25,6 +26,7 @@ import { ApiExceptionFilter } from './common/api-exception.filter.js';
     HealthModule,
     AuthModule,
     UsersModule,
+    PurchaseOrdersModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: ApiExceptionFilter }],
 })

@@ -11,6 +11,7 @@ import {
 import { Check, LockKeyhole, RefreshCw, Save, Search, UsersRound } from 'lucide-react';
 import { apiRequest, ApiError, errorMessage } from '../../lib/http.js';
 import { useAuth } from '../auth/auth-context.js';
+import { WorkspaceTabs } from '../purchase-orders/workspace-tabs.js';
 
 function UserRow({
   user,
@@ -194,21 +195,22 @@ export function UsersPage() {
   }, [hasEdits]);
 
   return (
-    <main className="users-main">
+    <main className="users-main register-main">
       <div className="page-kicker">
         <span className="tiny-square" /> WORKSPACE / ADMINISTRATION
       </div>
       <div className="page-heading">
         <div>
-          <h1>People & permissions.</h1>
-          <p>Manage account status and the roles each person holds.</p>
+          <h1>Users</h1>
+          <p>Manage workspace roles and account access.</p>
         </div>
         <span className="status unknown">
           <UsersRound size={12} />
           ADMIN ACCESS
         </span>
       </div>
-      <section className="health-panel" aria-labelledby="users-heading">
+      <section className="health-panel users-register" aria-labelledby="users-heading">
+        <WorkspaceTabs selected="USERS" />
         <div className="panel-heading">
           <div>
             <span className="eyebrow">ACCESS REGISTER</span>

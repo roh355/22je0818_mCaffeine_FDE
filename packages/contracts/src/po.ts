@@ -38,9 +38,41 @@ export const rejectionInputSchema = z.object({
   reason: z.string().trim().min(1, 'A rejection reason is required').max(2000),
 });
 
+const currencyTextSchema = z
+  .string()
+  .trim()
+  .max(40)
+  .regex(/^(?:|\d{1,12}(?:\.\d{1,2})?)$/, 'Enter an amount with up to two decimal places');
+const quantityTextSchema = z
+  .string()
+  .trim()
+  .max(30)
+  .regex(/^(?:|\d{1,14}(?:\.\d{1,4})?)$/, 'Enter a quantity with up to four decimal places');
+
+export const poDraftInputSchema = z.strictObject({
+  poNumber: z.string().trim().max(100),
+  poDate: z.union([z.literal(''), z.iso.date()]),
+  vendorName: z.string().trim().max(255),
+  documentTotal: currencyTextSchema,
+  items: z
+    .array(
+      z.strictObject({
+        sku: z.string().trim().max(100),
+        description: z.string().trim().max(2000),
+        quantity: quantityTextSchema,
+        unitPrice: currencyTextSchema,
+      }),
+    )
+    .max(50),
+});
+
+export const purchaseOrderTabInputSchema = z.object({ tab: poTabSchema });
+export const purchaseOrderIdSchema = z.string().uuid();
+
 export type Role = z.infer<typeof roleSchema>;
 export type PoStatus = z.infer<typeof poStatusSchema>;
 export type PoAction = z.infer<typeof poActionSchema>;
 export type PoTab = z.infer<typeof poTabSchema>;
 export type DuplicatePoNumberIssue = z.infer<typeof duplicatePoNumberIssueSchema>;
 export type PoNumberAvailability = z.infer<typeof poNumberAvailabilitySchema>;
+export type PoDraftInput = z.infer<typeof poDraftInputSchema>;

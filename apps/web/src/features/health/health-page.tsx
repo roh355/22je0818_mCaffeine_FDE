@@ -37,7 +37,7 @@ export function HealthPage() {
         onRefresh={() => void health.refetch()}
       />
       <p className="workspace-note">
-        Purchase order uploads and approval workflows are being built next.
+        Purchase order entry, PDF text extraction, and approvals are available in the workspace.
       </p>
     </main>
   );

@@ -8,7 +8,7 @@ Internal purchase order review and approval tool for the mCaffeine FDE assessmen
 
 Repository: [roh355/22je0818_mCaffeine_FDE](https://github.com/roh355/22je0818_mCaffeine_FDE).
 
-**Current status:** the separate React/NestJS workspace, shared TypeScript packages, local infrastructure, public health API/screen, current Prisma schema/migrations, and one-command setup with demo users/POs are implemented. Login/logout, session refresh, inactive-account enforcement, and Admin user management are also implemented. PO workflow screens/endpoints, public deployment, and PDF extraction are still pending.
+**Current status:** the React/NestJS workspace, login and Admin user management, manual PO entry, and text-layer PDF extraction are implemented. A Creator can start a blank draft, add a PDF for extraction, review and edit the candidate fields, save or submit it; a different Approver can review the source PDF and approve a submitted PO. OCR for image-only PDFs and public deployment remain pending.
 
 ## Planned stack
 
@@ -41,7 +41,7 @@ Data persists in Docker named volumes. `docker compose stop` stops the services;
 
 ## Health API
 
-Development migrations are enabled, and the local database matches the current schema: stable internal UUIDs, one submission action, one unique PO-number column, and grouped original-PDF metadata. After preparing the local services/environment, initialize the schema and demo data with `pnpm db:setup`. This builds the API/shared package, applies pending migrations, and seeds without a reset. The configured database and private bucket must already exist. See [seed/setup details](docs/SEED_DATA.md).
+Development migrations are enabled. The database was previously initialized with stable internal UUIDs, one submission action, one unique PO-number column, and grouped original-PDF metadata. After preparing the local services/environment, initialize or update the schema and demo data with `pnpm db:setup`. This builds the API/shared package, applies pending migrations, and seeds without a reset. The configured database and private bucket must already exist. See [seed/setup details](docs/SEED_DATA.md).
 
 With Node 24.22.3 active:
 
@@ -56,6 +56,10 @@ Open `http://localhost:3000/health` without logging in. Each request checks data
 Run `pnpm typecheck` and `pnpm test` for the API's static and Vitest checks. This is a local endpoint; a public internet deployment is still pending.
 
 Run `pnpm dev` to develop both apps and the shared packages. Open `http://localhost:5173` for the authenticated workspace, `/login` to sign in, `/users` for Admin user management, or `/system-health` for the public health screen. The health screen polls the public endpoint and reports each dependency. The frontend and API remain separately buildable/runnable.
+
+## Create and approve a PO
+
+Sign in as `creator1` (or another Creator) and choose **New purchase order**. Create a blank draft, then either enter the fields manually or upload a PDF (up to 5 MiB). Text-layer fields are extracted into a preview; apply them, review/edit the values, and save or submit. The original PDF is stored privately and can be opened from the draft or approval screen. Image-only or unreadable documents use the manual-entry path. Manual-entry submissions do not require an uploaded PDF. Sign in separately as `approver1`, open **Pending review**, inspect the PO and source PDF, then choose **Approve**. A user cannot approve their own PO. The local database has the manual-entry migration applied.
 
 ## Login and Users
 
@@ -77,9 +81,9 @@ flowchart LR
     Contracts -.-> API
 ```
 
-On upload, the browser will send the PDF to the backend for an editable extraction preview. The backend will authenticate the creator, validate the upload, extract usable text, and return candidate fields/diagnostics and duplicate findings. Unreadable text will lead to manual entry. A duplicate number keeps extracted values visible with inline help; it reveals no other PO's contents. The browser retains the selected File and form values until Save draft or Submit.
+The current manual-entry flow creates a blank draft, lets its creator save edits, and submits the saved content after server-side validation. Submission stores an immutable snapshot and history event in the same transaction. An approver sees submitted POs in Pending review and can approve another creator's PO; decisions are checked again inside the write transaction.
 
-Save draft will store the original in private object storage and persist an owned DRAFT, its items, and history. Submit can create and submit a new PO in one transaction, with no earlier saved draft required; it validates persisted content and commits the submitted PO, snapshot, and events together. Existing drafts/rejected POs use the same submission rules. Unique-number races return a field conflict while preserving the form; failed creation cleans up its stored object where possible. PO lists will provide role-based All, Mine, Pending review, and Reviewed tabs; Mine places approved POs last, and Reviewed includes currently approved/rejected POs with a decision by that approver. Approve/reject will check actor, ownership, current version/state, then commit status/history together. Original PDF access will check PO visibility before signing a link. These HTTP/form behaviors are planned; seed transactions already follow the same database state rules.
+The Creator upload flow stores the original PDF privately, extracts positioned text with PDF.js, and returns candidate fields with warnings for missing values, mismatched totals, and likely duplicate PO numbers. Creators review and edit the values before saving or submitting. Approvers with access to a PO can open its original PDF. Image-only documents fall back to manual entry; OCR, rejection/resubmission, and history display remain planned.
 
 ## Samples and project records
 
@@ -110,8 +114,8 @@ The conversation export remains pending. Raw exports are ignored until reviewed 
 - PostgreSQL authenticated TCP access and the reported 17.12 version were checked.
 - AWS SDK v3 upload/download and a presigned GET succeeded against RustFS; an unsigned object GET was denied. The temporary check object was removed.
 - Compose configuration, the names-only environment example, local environment file permissions, and overwrite protection were checked.
-- Prisma validation, client generation, workspace builds, and TypeScript checks pass. All four migrations applied locally without a reset, and Prisma reports no schema difference.
+- The workspace TypeScript checks and production build pass. `pnpm db:setup` applied the fifth manual-entry migration without a reset; seeding created 0 new users and POs and preserved all existing records.
 - `pnpm db:setup` created five users, six POs, 18 line items, four submission snapshots, 12 history events, and six private sample-PDF objects.
 - Live anonymous health requests returned 200 with dependencies up, 503 with Postgres stopped, 200 after recovery, 503 with object storage stopped, and 200 after recovery. Both services were restored.
 
-Vitest suites are scaffolded; a complete passing run, automated database business-rule coverage, and a separate fresh-database setup replay remain pending. Role-check foundations are in `apps/api/src/auth/roles.guard.ts`; PO ownership/state policy is in `apps/api/src/purchase-orders/purchase-order.policy.ts`. They will be wired into authenticated PO routes during implementation. Local login instructions and session/user-management behavior are in [authentication](docs/AUTHENTICATION.md). The live URL, deployed demo credentials, supported extraction levels, and remaining application limitations will be documented as those features become available.
+Vitest suites are scaffolded; a complete passing run, automated database business-rule coverage, and a separate fresh-database setup replay remain pending. PO routes recheck role, ownership, and state through `apps/api/src/purchase-orders/purchase-order.policy.ts`. Local login instructions and session/user-management behavior are in [authentication](docs/AUTHENTICATION.md). The live URL, deployed demo credentials, supported extraction levels, and remaining application limitations will be documented as those features become available.

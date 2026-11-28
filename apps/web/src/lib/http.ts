@@ -14,6 +14,7 @@ export class ApiError extends Error {
 
 export async function rawRequest(path: string, options: RequestInit = {}) {
   let response: Response;
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
@@ -23,7 +24,7 @@ export async function rawRequest(path: string, options: RequestInit = {}) {
         ? AbortSignal.any([options.signal, AbortSignal.timeout(15_000)])
         : AbortSignal.timeout(15_000),
       headers: {
-        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(options.body && !isFormData ? { 'Content-Type': 'application/json' } : {}),
         ...options.headers,
       },
     });
@@ -31,12 +32,24 @@ export async function rawRequest(path: string, options: RequestInit = {}) {
     if (options.signal?.aborted) throw error;
     throw new ApiError(0, 'The service could not be reached. Please try again.');
   }
-  const body: unknown = response.status === 204 ? null : await response.json().catch(() => null);
+  let body: unknown = null;
+  if (response.status !== 204) {
+    try {
+      body = await response.json();
+    } catch {
+      if (response.ok)
+        throw new ApiError(502, 'The service returned an incomplete response. Please try again.');
+    }
+  }
   if (!response.ok) {
     const value = body as { message?: unknown; fields?: Record<string, string> } | null;
     throw new ApiError(
       response.status,
-      typeof value?.message === 'string' ? value.message : 'The request could not be completed.',
+      typeof value?.message === 'string'
+        ? value.message
+        : response.status >= 500
+          ? 'The service is temporarily unavailable. Please try again.'
+          : 'The request could not be completed.',
       value?.fields,
     );
   }

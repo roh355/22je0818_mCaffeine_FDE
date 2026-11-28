@@ -65,8 +65,8 @@ pnpm test
 
 Vitest remains the only test runner. NestJS HTTP tests use Supertest; frontend component tests use Testing Library and jsdom. The backend remains separately runnable with `pnpm start:api` after a build. The built frontend is in `apps/web/dist`; production hosting/reverse proxy configuration is still pending.
 
-The frontend includes login, authenticated workspace, Admin Users, and public service health. PO upload/review and approval screens will be implemented as feature folders as their behavior is built. See [authentication](AUTHENTICATION.md).
+The frontend includes login, authenticated workspace, Admin Users, public service health, manual PO draft/submit screens, PDF extraction preview/source reading, and an approver queue. OCR for image-only files and rejection flows remain future work. See [authentication](AUTHENTICATION.md).
 
 See [the data model](DATA_MODEL.md) for table relationships and policy details. Prisma's generated client is ignored and regenerated during builds; migrations and the schema are committed.
 
-`pnpm db:setup` is the consolidated local initialization command: it builds the API/shared package, applies migrations, and seeds [demo users and POs](SEED_DATA.md). It has run successfully locally. Normal builds and API startup do not insert demo data. Internal PO UUIDs remain stable; upload previews and direct Submit behavior are described in [the data model](DATA_MODEL.md).
+`pnpm db:setup` is the consolidated local initialization command: it builds the API/shared package, applies pending migrations, and seeds [demo users and POs](SEED_DATA.md). It has run successfully locally. Normal builds and API startup do not insert demo data. Internal PO UUIDs remain stable; manual-entry draft and submit behavior is described in [the data model](DATA_MODEL.md).

@@ -7,6 +7,7 @@ import { LoginPage } from './features/auth/login-page.js';
 import { ProtectedRoute } from './features/auth/protected-route.js';
 import { WorkspacePage } from './features/auth/workspace-page.js';
 import { UsersPage } from './features/users/users-page.js';
+import { PurchaseOrderEditorPage } from './features/purchase-orders/purchase-order-editor-page.js';
 
 const queryClient = new QueryClient();
 
@@ -21,6 +22,8 @@ export function App() {
               <Route path="/system-health" element={<HealthPage />} />
               <Route element={<ProtectedRoute />}>
                 <Route path="/" element={<WorkspacePage />} />
+                <Route path="/purchase-orders/new" element={<PurchaseOrderEditorPage />} />
+                <Route path="/purchase-orders/:id" element={<PurchaseOrderEditorPage />} />
               </Route>
               <Route element={<ProtectedRoute admin />}>
                 <Route path="/users" element={<UsersPage />} />

@@ -111,7 +111,27 @@ Keep entries for decisions that affect the design, meaningful milestones, and is
 - **Setup consistency:** Updated the ignored local seed setting and allowed nonempty passwords of at most 72 UTF-8 bytes in the localhost/non-production seed commands. Repeated ordinary seeds continue preserving existing accounts; the explicit reset was performed only for this request.
 - **Publication:** Automatic approval review rejected publishing the literal demo credential to the public repository. Removed that value from candidate source/documentation; it stays in the ignored local environment and database hashes. Service credentials, the private brief, and raw transcript remain excluded from Git.
 
+## 2026-11-28 — Role-based PO register and shared Users tab
+
+- **User request:** Design the PO tabs for each role and the Admin-only Users tab. Added a shared horizontal navigation bar for All, Mine, Pending review, Reviewed, and Users, showing every tab granted by the current role combination. URLs preserve the selected view, search/status filters, and page. Unsupported views fail closed; a roleless account does not fetch PO data.
+- **Register design:** Added compact ledger rows with linked PO numbers, item counts, vendor/date/creator, exact INR totals, status badges, and permitted actions. Included search, status filtering, refresh, pagination, and distinct loading/error/empty states. Users uses the same bar and retains Admin enforcement, combined-role editing, inactive status management, and own-row read-only behavior. The sign-in screen stays minimal.
+- **API support:** Extended the in-progress PO list with shared Zod query/response contracts, scoped search, summary-only payloads, and server pagination. Mine groups Draft/Rejected, then Submitted, then Approved, using SQL counts/order/skip/take for each group in a repeatable-read transaction. This preserves the requested order across page boundaries. Other views use newest-update/UUID order.
+- **Evidence:** TypeScript checks and production builds passed. Visually reviewed the Creator Mine register with the existing seeded POs in a separate browser tab. No automated tests were added/run. Details are in `docs/PO_VIEWS.md`.
+
+## 2026-11-28 — Recover from intermittent access verification failures
+
+- **Reported issue and evidence:** The user intermittently saw Unable to verify access. Development logs showed Vite proxy connection refusals for `/api/auth/me` during API watch restarts, followed by HTTP 200 checks after recovery. The client treated any failed background check as fatal and unmounted the protected form. Concurrent focus/visibility checks could also let an older failure replace a newer success.
+- **Fix:** Deduplicated session checks and routed proactive refresh through the same check. Temporary failures retry with bounded exponential delay and a small reconnecting notice while the last verified access token/session remains valid. The protected area blocks at expiry but stays mounted, hidden/inert, to preserve local edits until recovery. A definitive 401 still clears the session; backend status/session/role guards remain authoritative. Recovery refetches active data, and epoch/revision checks discard stale responses around refresh/login/logout.
+- **Verification:** Six focused Vitest regressions pass for background outage/recovery with unsaved input, initial outage recovery, expiry blocking with preserved state, revoked-session logout, concurrent-event deduplication, and stale-error suppression. Frontend TypeScript checks and production build pass. No live services were deliberately stopped during this investigation.
+
 ## Entry format for future updates
+
+### 2026-11-28 — Manual PO draft and approval flow
+
+- **User request:** Add a simple flow where a signed-in Creator starts a blank PO, fills a dummy PO, submits it, and a later Approver approves it.
+- **Implementation:** Added authenticated PO endpoints for blank draft creation, draft edits, scoped detail/list reads, submission with persisted-content validation and an immutable snapshot, plus approval. Creator ownership and state are rechecked while locking each PO row. The UI adds a blank manual-entry form, searchable/filterable paged registers, a read-only review view with line items, and Approve actions. A creator cannot approve their own PO.
+- **Manual entry:** Added migration `202611280005_manual_entry_submissions` so these POs can be submitted without an uploaded PDF. At least one complete line item is required and line totals must match the PO total within ₹1. PDF upload/extraction, rejection/resubmission, and review history views remain future work.
+- **Evidence:** `pnpm typecheck` and `pnpm build` succeeded with Node 24.22.1. `pnpm db:setup` applied the fifth migration to the existing local database without a reset; its repeatable seed step created 0 new users or POs and preserved existing records. Automated tests were not run.
 
 ### YYYY-MM-DD — Short title
 

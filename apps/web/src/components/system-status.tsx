@@ -21,7 +21,7 @@ export function SystemStatus() {
     : health.isPending
       ? 'Checking status'
       : health.data?.status === 'ok'
-        ? 'Systems operational'
+        ? 'Live'
         : 'Service disruption';
   return (
     <Link

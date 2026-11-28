@@ -25,6 +25,13 @@ export class ApiExceptionFilter implements ExceptionFilter {
       { errorType: error instanceof Error ? error.name : 'Unknown', code },
       'API request failed',
     );
+    if (code === 'P2002') {
+      response.status(409).json({
+        message: 'A purchase order with this number already exists. Choose another number.',
+        fields: { poNumber: 'This PO number is already in use.' },
+      });
+      return;
+    }
     const unavailable = [
       'P1001',
       'P1002',

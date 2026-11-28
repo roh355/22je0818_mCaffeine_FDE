@@ -1,4 +1,9 @@
-import { HeadBucketCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  GetObjectCommand,
+  HeadBucketCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DEPENDENCY_TIMEOUT_MS } from '../config/constants.js';
@@ -22,10 +27,35 @@ export class StorageService implements OnApplicationShutdown {
     });
   }
 
+  get bucketName(): string {
+    return this.bucket;
+  }
+
   async ping(): Promise<void> {
     await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }), {
       abortSignal: AbortSignal.timeout(DEPENDENCY_TIMEOUT_MS),
     });
+  }
+
+  async putPdf(key: string, body: Buffer, sha256: string): Promise<void> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: body,
+        ContentType: 'application/pdf',
+        Metadata: { sha256 },
+      }),
+      { abortSignal: AbortSignal.timeout(15_000) },
+    );
+  }
+
+  async getPdf(key: string): Promise<Buffer> {
+    const result = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
+      abortSignal: AbortSignal.timeout(15_000),
+    });
+    if (!result.Body) throw new Error('Stored PDF has no content.');
+    return Buffer.from(await result.Body.transformToByteArray());
   }
 
   onApplicationShutdown(): void {

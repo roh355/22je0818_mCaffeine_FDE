@@ -5,6 +5,8 @@ interface AuthContextValue {
   session: AuthSession | null;
   loading: boolean;
   verificationError: string | null;
+  verificationWarning: string | null;
+  checking: boolean;
   checkSession: () => Promise<void>;
   login: (input: LoginInput) => Promise<void>;
   logout: () => Promise<void>;
