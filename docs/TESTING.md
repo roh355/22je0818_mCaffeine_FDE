@@ -21,6 +21,8 @@ The API tests mock database/storage dependencies. PDF fixture tests read the sup
 
 ## Run the checks
 
+**Hosted login follow-up (28 November):** after configuring the frontend-origin proxy, a diagnostic login as `creator1` returned 200 and `/api/auth/me` returned 200 using the resulting cookies. Both cookies were Secure, HttpOnly, SameSite=Lax, and scoped to `po-approvals-web.onrender.com`. This verifies the HTTP authentication path; a complete browser PO workflow is still separate acceptance work. See [Render deployment](RENDER_DEPLOYMENT.md).
+
 Use the Node version in `.nvmrc`, installed dependencies, and a machine that allows temporary localhost ports:
 
 ```sh

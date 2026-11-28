@@ -47,6 +47,8 @@ Locking both accounts also serializes administrators editing each other. Togethe
 
 `APP_ORIGIN` must equal the browser origin exactly, with no trailing slash (locally `http://localhost:5173`). Every state-changing request must carry that Origin, including login/logout. Keep frontend and API under the same origin through Vite locally and an HTTPS reverse proxy in production. CLI mutations must explicitly supply the same Origin header; a bearer header is not an alternative authentication mechanism in this implementation.
 
+On Render, the static site uses `VITE_API_URL=/` and rewrites `/api/*` to the API service before the SPA fallback. Cookies are therefore scoped to the frontend host. The exact rules and build settings are in [Render deployment](RENDER_DEPLOYMENT.md).
+
 `JWT_ACCESS_SECRET` must contain at least 32 characters; the environment generator supplies a random 48-byte hex secret. `JWT_ISSUER` and `JWT_AUDIENCE` are required. Production must set `NODE_ENV=production` and serve HTTPS so Secure cookies work. Secret rotation invalidates access JWTs; existing database refresh sessions remain usable unless explicitly revoked.
 
 Helmet supplies HTTP security headers. The global guard applies a default in-memory limit of 120 requests/minute per IP per route, with login limited to 5/minute per IP; health is exempt. Configure a shared rate-limit store and a deliberate trusted-proxy policy before running multiple API instances behind a production proxy. Error responses omit raw database errors and logs redact cookies, authorization headers, and passwords. No raw body logging is enabled.

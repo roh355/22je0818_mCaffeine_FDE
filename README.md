@@ -54,7 +54,7 @@ flowchart LR
         G --> P
         P --> X
     end
-    W -->|HTTPS REST + credentials| G
+    W -->|Same-origin /api rewrite + cookies| G
     W -->|Anonymous health request| H
     P -->|Prisma: users, sessions, POs, items, snapshots, actions| D[(Render PostgreSQL)]
     G -->|Session lookup| D
@@ -72,7 +72,7 @@ flowchart LR
 3. **Review, save, submit:** the Creator corrects fields and saves the draft, then submits it. The API checks the persisted fields and arithmetic, enforces unique PO numbers in PostgreSQL, locks the record, and commits the new state, submission snapshot, and action history in one transaction.
 4. **Decide and audit:** another authorized Approver retrieves the PO and its protected PDF, then approves or rejects it with a reason. The API checks visibility, role, current state, and the own-PO decision prohibition again. It records the decision transactionally. A rejected PO can be corrected and resubmitted under the same ID.
 
-The browser never receives database or storage credentials. PDF reads pass through API authorization. The frontend and API currently use separate Render origins; the cookie deployment issue is documented in the [submission review](docs/SUBMISSION_REVIEW.md#a1-production-cookie-configuration-conflicts-with-separate-render-sites).
+The browser never receives database or storage credentials. PDF reads pass through API authorization. Render rewrites `/api/*` and `/health` on the frontend origin to the API service, keeping browser requests and session cookies on the same origin. See [Render deployment configuration](docs/RENDER_DEPLOYMENT.md).
 
 The parser accepts dates in day-month-year formats and common Indian currency formatting. It checks for usable extracted fields and returns warnings when it cannot read them. It is tuned to the supplied digital templates; unfamiliar layouts and scanned documents may need manual entry. The new local OCR path renders pages and reads them with a bundled English Tesseract model; uncertain output still requires review. The optional OpenAI path sends the PDF to that external service when configured, and must pass the same review and server validation.
 

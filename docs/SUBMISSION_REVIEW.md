@@ -4,6 +4,8 @@ Reviewed on **28 November 2026**, using the local workspace and the signed-in Re
 
 **Readiness:** submission materials are prepared, but the current deployed application and the final combined code need the checks below. No numerical marks are predicted: the brief also assigns interview marks, and several behaviors have source-level evidence rather than a final hosted demonstration.
 
+**Login follow-up, 28 November:** the separate-origin issue in A1 was addressed with a frontend-origin API rewrite and `VITE_API_URL=/`. Login and `/api/auth/me` returned 200 through that origin with Secure, HttpOnly, SameSite=Lax cookies. Both services were deployed at `3a80338`. See [deployment configuration](RENDER_DEPLOYMENT.md). The original observations below are retained as the earlier review record; a complete hosted PO workflow is still separate acceptance work.
+
 ## What is already in place
 
 | Brief area                          | Evidence in the repository                                                                                                                 | Remaining qualification                                                                      |
