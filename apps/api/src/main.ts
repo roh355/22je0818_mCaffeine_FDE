@@ -12,12 +12,16 @@ async function bootstrap() {
   app.useLogger(app.get(Logger));
   app.use(helmet());
   app.use(cookieParser());
+  const config = app.get(ConfigService);
+  app.enableCors({
+    origin: config.getOrThrow<string>('APP_ORIGIN'),
+    credentials: true,
+  });
   app.use('/api', (_request: Request, response: Response, next: NextFunction) => {
     response.setHeader('Cache-Control', 'no-store');
     next();
   });
   app.enableShutdownHooks();
-  const config = app.get(ConfigService);
   const host = config.get<string>('NODE_ENV') === 'production' ? '0.0.0.0' : '127.0.0.1';
   await app.listen(config.getOrThrow<number>('PORT'), host);
 }

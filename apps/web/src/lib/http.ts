@@ -1,5 +1,7 @@
 import { authSessionSchema, type AuthSession } from '@po/contracts';
 
+export const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -13,9 +15,9 @@ export class ApiError extends Error {
 export async function rawRequest(path: string, options: RequestInit = {}) {
   let response: Response;
   try {
-    response = await fetch(path, {
+    response = await fetch(`${API_BASE_URL}${path}`, {
       ...options,
-      credentials: 'same-origin',
+      credentials: 'include',
       cache: 'no-store',
       signal: options.signal
         ? AbortSignal.any([options.signal, AbortSignal.timeout(15_000)])
