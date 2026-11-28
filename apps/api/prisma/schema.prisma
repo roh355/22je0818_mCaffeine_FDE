@@ -28,7 +28,6 @@ enum PoAction {
   SUBMITTED
   APPROVED
   REJECTED
-  RESUBMITTED
 }
 
 enum ExtractionMethod {
@@ -77,35 +76,26 @@ model AuthSession {
 }
 
 model PurchaseOrder {
-  id                      String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  poNumber                String?                 @map("po_number") @db.VarChar(100)
-  poNumberNormalized      String?                 @unique @map("po_number_normalized") @db.VarChar(100)
-  poDate                  DateTime?               @map("po_date") @db.Date
-  vendorName              String?                 @map("vendor_name") @db.VarChar(255)
-  documentTotalPaise      BigInt?                 @map("document_total_paise")
-  currency                String                  @default("INR") @db.Char(3)
-  status                  PoStatus                @default(DRAFT)
-  version                 Int                     @default(1)
-  createdById             String                  @map("created_by_id") @db.Uuid
-  originalFileBucket      String?                 @map("original_file_bucket") @db.VarChar(63)
-  originalFileKey         String?                 @map("original_file_key") @db.VarChar(1024)
-  originalFilename        String?                 @map("original_filename") @db.VarChar(255)
-  originalFileSizeBytes   Int?                    @map("original_file_size_bytes")
-  originalFileContentType String?                 @map("original_file_content_type") @db.VarChar(100)
-  originalFileSha256      String?                 @map("original_file_sha256") @db.Char(64)
-  originalFileUploadedAt  DateTime?               @map("original_file_uploaded_at") @db.Timestamptz(3)
-  extractionStatus        ExtractionStatus        @default(PENDING) @map("extraction_status")
-  extractionDiagnostics   Json?                   @map("extraction_diagnostics")
-  extractionMethod        ExtractionMethod        @default(MANUAL) @map("extraction_method")
-  createdAt               DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt               DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
-  createdBy               User                    @relation("PoCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
-  lineItems               PurchaseOrderLineItem[]
-  revisions               PurchaseOrderRevision[]
-  actions                 PurchaseOrderAction[]
+  id                    String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  poNumber              String?                 @unique @map("po_number") @db.VarChar(100)
+  poDate                DateTime?               @map("po_date") @db.Date
+  vendorName            String?                 @map("vendor_name") @db.VarChar(255)
+  documentTotalPaise    BigInt?                 @map("document_total_paise")
+  currency              String                  @default("INR") @db.Char(3)
+  status                PoStatus                @default(DRAFT)
+  version               Int                     @default(1)
+  createdById           String                  @map("created_by_id") @db.Uuid
+  originalFile          Json?                   @map("original_file") @db.JsonB
+  extractionStatus      ExtractionStatus        @default(PENDING) @map("extraction_status")
+  extractionDiagnostics Json?                   @map("extraction_diagnostics")
+  extractionMethod      ExtractionMethod        @default(MANUAL) @map("extraction_method")
+  createdAt             DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy             User                    @relation("PoCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lineItems             PurchaseOrderLineItem[]
+  revisions             PurchaseOrderRevision[]
+  actions               PurchaseOrderAction[]
 
-  @@unique([originalFileBucket, originalFileKey])
-  @@index([originalFileSha256])
   @@index([createdById, updatedAt])
   @@index([status, updatedAt])
   @@map("purchase_orders")

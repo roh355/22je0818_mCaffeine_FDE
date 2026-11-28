@@ -39,7 +39,6 @@ With Node 24.22.3 active and the services started:
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm db:migrate
 pnpm build
 pnpm start:api
 ```
@@ -63,9 +62,17 @@ Vitest suites are scaffolded for health responses, component states, and currenc
 
 ## Database schema changes
 
+Development migrations are enabled. The local database has all three migrations and the demo seed data. After dependency installation, the single setup entry point is:
+
+```sh
+pnpm db:setup
+```
+
+It builds the API/shared package, applies pending migrations, and seeds users/POs/PDF objects. PostgreSQL, the configured bucket, and environment credentials must already be available. New environment files get a random `SEED_PASSWORD` from the generator; older files need that setting added. Setup validates local/non-production configuration before running migrations, stops after any failed step, and never resets the database.
+
 `pnpm db:migrate` applies committed migrations without deleting records. `pnpm --filter @po/api db:validate` validates the Prisma schema. Builds generate the ignored Prisma client automatically. The Prisma CLI loads the root local `.env`; hosted deployments supply `DATABASE_URL` in their environment.
 
-The schema includes custom SQL checks/triggers for workflow and audit rules, so use migrations rather than `prisma db push`. See [the data model](DATA_MODEL.md). Demo users, login, and PO services have not been implemented yet.
+The current database includes custom SQL checks/triggers and JSON expression indexes for workflow and audit rules, and matches the reviewed Prisma model. Use migrations to retain these protections; `prisma db push` does not carry the custom SQL definition. See [the data model](DATA_MODEL.md). The consolidated setup command will remain the handoff entry point as the schema evolves. Login and PO HTTP services are still pending.
 
 ## Later deployment
 

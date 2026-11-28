@@ -3,6 +3,7 @@ packages:
   - packages/*
 
 onlyBuiltDependencies:
+  - bcrypt
   - '@swc/core'
   - '@prisma/engines'
   - prisma

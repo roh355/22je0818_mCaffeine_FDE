@@ -11,6 +11,8 @@
     "dev": "pnpm build && pnpm -r --parallel dev",
     "start:api": "pnpm --filter @po/api start",
     "db:migrate": "pnpm --filter @po/api db:migrate",
+    "db:seed": "pnpm --filter @po/api... build && pnpm --filter @po/api db:seed",
+    "db:setup": "node scripts/setup-database.mjs",
     "typecheck": "pnpm --filter './packages/**' build && pnpm -r typecheck",
     "test": "pnpm --filter './packages/**' build && pnpm -r test",
     "format": "prettier --write .",

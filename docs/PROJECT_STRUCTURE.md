@@ -10,7 +10,7 @@ apps/
     src/
       auth/             Principal type, public metadata, role decorator/guard; JWT comes next
       config/           Validated server-only environment settings
-      database/         Prisma client with pg adapter/pool and dependency check
+      database/         Prisma client/pool, health check, prepared seed script/fixtures
       health/           Anonymous GET /health, orchestration, HTTP tests
       purchase-orders/  Resource policy; workflow services/controllers come next
       storage/          S3 client and dependency check
@@ -47,7 +47,6 @@ Keep Prisma definitions, stored credentials, authentication decisions, audit wri
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm db:migrate
 pnpm dev
 ```
 
@@ -64,3 +63,5 @@ Vitest remains the only test runner. NestJS HTTP tests use Supertest; frontend c
 The frontend currently demonstrates service health. Login, PO upload/review, and approval screens will be implemented as feature folders as their behavior is built, rather than adding empty placeholder modules.
 
 See [the data model](DATA_MODEL.md) for table relationships and policy details. Prisma's generated client is ignored and regenerated during builds; migrations and the schema are committed.
+
+`pnpm db:setup` is the consolidated local initialization command: it builds the API/shared package, applies migrations, and seeds [demo users and POs](SEED_DATA.md). It has run successfully locally. Normal builds and API startup do not insert demo data. Internal PO UUIDs remain stable; upload previews and direct Submit behavior are described in [the data model](DATA_MODEL.md).

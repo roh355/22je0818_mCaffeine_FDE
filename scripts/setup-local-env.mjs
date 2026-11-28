@@ -15,6 +15,7 @@ const values = {
   JWT_ACCESS_SECRET: randomBytes(48).toString('hex'),
   JWT_ISSUER: 'po-approvals-api',
   JWT_AUDIENCE: 'po-approvals-web',
+  SEED_PASSWORD: randomBytes(24).toString('hex'),
   S3_ENDPOINT: 'http://localhost:9000',
   S3_PUBLIC_ENDPOINT: 'http://localhost:9000',
   S3_REGION: 'us-east-1',
