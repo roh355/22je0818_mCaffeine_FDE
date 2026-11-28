@@ -27,10 +27,16 @@ const values = {
 };
 
 try {
-  writeFileSync(path, Object.entries(values).map(([key, value]) => `${key}=${value}`).join('\n') + '\n', {
-    flag: 'wx',
-    mode: 0o600,
-  });
+  writeFileSync(
+    path,
+    Object.entries(values)
+      .map(([key, value]) => `${key}=${value}`)
+      .join('\n') + '\n',
+    {
+      flag: 'wx',
+      mode: 0o600,
+    },
+  );
   console.log('Created .env with local development settings and fresh credentials.');
 } catch (error) {
   if (error.code === 'EEXIST') {

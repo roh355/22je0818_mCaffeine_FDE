@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+
+onlyBuiltDependencies:
+  - '@swc/core'
+  - '@prisma/engines'
+  - prisma
+
+ignoredBuiltDependencies:
+  - '@nestjs/core'

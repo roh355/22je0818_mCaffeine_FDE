@@ -1,6 +1,6 @@
 # Architecture and library plan
 
-Updated 2026-11-28 following the user's preferences. This replaces the earlier Fastify/Drizzle/Supabase/Playwright proposal. Infrastructure configuration exists; the application has not been scaffolded.
+Updated 2026-11-28 following the user's preferences. The React/NestJS workspace, shared packages, public health API/screen, and initial Prisma schema/migrations exist. Login, PO workflow endpoints, and PDF extraction remain planned.
 
 ## Structure and responsibilities
 
@@ -10,30 +10,30 @@ Use NestJS with its Express adapter. Organize the API into Auth, Users, Purchase
 
 ## Selected library versions
 
-Checked against public npm registry metadata and primary documentation on 2026-11-28. These are proposed exact pins, not installed application dependencies. Keep Nest framework packages aligned, Prisma CLI/client/adapter aligned, and related frontend plugins compatible.
+Checked against public npm registry metadata and primary documentation on 2026-11-28. Workspace, frontend, health, and Prisma dependencies are installed and locked; authentication/forms/PDF libraries below are planned pins. Keep Nest framework packages aligned, Prisma CLI/client/adapter aligned, and related frontend plugins compatible.
 
-| Area | Packages and selected versions |
-| --- | --- |
-| Runtime and workspace | Node **24.22.3 LTS**, pnpm **10.20.0** (installed version), TypeScript **6.0.3** |
-| Nest framework | `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express`, `@nestjs/testing` **12.6.3** |
-| Nest tools | `@nestjs/cli` **12.0.15**, `@nestjs/schematics` **12.0.17**, `reflect-metadata` **0.2.2**, `rxjs` **7.8.2** |
-| Authentication | `@nestjs/jwt` **12.0.5**, `bcrypt` **6.0.0**, `cookie-parser` **1.4.7** |
-| Configuration and limits | `@nestjs/config` **12.1.1**, `@nestjs/throttler` **6.8.0**, `helmet` **8.3.0** |
-| Database | `prisma`, `@prisma/client`, `@prisma/adapter-pg` **7.10.1**, `pg` **8.23.1** |
-| Object storage | `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner` **3.1179.0** |
-| Frontend | `react`, `react-dom` **19.3.1**, `vite` **8.4.0**, `@vitejs/plugin-react` **6.3.0** |
-| Routing and server state | `react-router` **8.5.3**, `@tanstack/react-query` **5.108.4**, native `fetch` |
-| Forms and shared contracts | `react-hook-form` **7.92.0**, `@hookform/resolvers` **7.0.9**, `zod` **4.6.7** |
-| Styling and icons | `tailwindcss`, `@tailwindcss/vite` **4.3.5**, selected shadcn/ui source components, `lucide-react` **1.83.0** |
-| Self-hosted fonts | `@fontsource/ibm-plex-mono`, `@fontsource/ibm-plex-sans` **5.3.0** |
-| PDFs and exact arithmetic | `pdfjs-dist` **6.5.438**, `decimal.js` **10.6.0** |
-| Logs | `nestjs-pino` **5.3.2**, `pino` **10.4.0**, `pino-http` **11.0.0** |
-| Test runner and Nest transforms | `vitest` **5.1.2**, `@swc/core` **1.16.22**, `unplugin-swc` **2.0.0** |
-| HTTP test helper | `supertest` **7.3.2**, driven by Vitest |
-| Component test helpers | `@testing-library/react` **16.3.3**, `@testing-library/user-event` **14.6.13**, `@testing-library/jest-dom` **8.0.0**, `jsdom` **31.0.1** |
-| Static delivery | `@nestjs/serve-static` **12.1.1**, if serving built web assets from the API |
-| Static checks | `eslint` **10.16.0**, `typescript-eslint` **8.74.0**, `prettier` **3.10.1** |
-| Local services | `postgres:17.12-bookworm`, `rustfs/rustfs:1.0.7` |
+| Area                            | Packages and selected versions                                                                                                            |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime and workspace           | Node **24.22.3 LTS**, pnpm **10.20.0** (installed version), TypeScript **6.0.3**                                                          |
+| Nest framework                  | `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express`, `@nestjs/testing` **12.6.3**                                                |
+| Nest tools                      | `@nestjs/cli` **12.0.15**, `@nestjs/schematics` **12.0.17**, `reflect-metadata` **0.2.2**, `rxjs` **7.8.2**                               |
+| Authentication                  | `@nestjs/jwt` **12.0.5**, `bcrypt` **6.0.0**, `cookie-parser` **1.4.7**                                                                   |
+| Configuration and limits        | `@nestjs/config` **12.1.1**, `@nestjs/throttler` **6.8.0**, `helmet` **8.3.0**                                                            |
+| Database                        | `prisma`, `@prisma/client`, `@prisma/adapter-pg` **7.10.1**, `pg` **8.23.1**                                                              |
+| Object storage                  | `@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner` **3.1179.0**                                                                        |
+| Frontend                        | `react`, `react-dom` **19.3.1**, `vite` **8.4.0**, `@vitejs/plugin-react` **6.3.0**                                                       |
+| Routing and server state        | `react-router` **8.5.3**, `@tanstack/react-query` **5.108.4**, native `fetch`                                                             |
+| Forms and shared contracts      | `react-hook-form` **7.92.0**, `@hookform/resolvers` **7.0.9**, `zod` **4.6.7**                                                            |
+| Styling and icons               | `tailwindcss`, `@tailwindcss/vite` **4.3.5**, selected shadcn/ui source components, `lucide-react` **1.83.0**                             |
+| Self-hosted fonts               | `@fontsource/ibm-plex-mono`, `@fontsource/ibm-plex-sans` **5.3.0**                                                                        |
+| PDFs and exact arithmetic       | `pdfjs-dist` **6.5.438**, `decimal.js` **10.6.0**                                                                                         |
+| Logs                            | `nestjs-pino` **5.3.2**, `pino` **10.4.0**, `pino-http` **11.0.0**                                                                        |
+| Test runner and Nest transforms | `vitest` **5.1.2**, `@swc/core` **1.16.22**, `unplugin-swc` **2.0.0**                                                                     |
+| HTTP test helper                | `supertest` **7.3.2**, driven by Vitest                                                                                                   |
+| Component test helpers          | `@testing-library/react` **16.3.3**, `@testing-library/user-event` **14.6.13**, `@testing-library/jest-dom` **8.0.0**, `jsdom` **31.0.1** |
+| Static delivery                 | `@nestjs/serve-static` **12.1.1**, if serving built web assets from the API                                                               |
+| Static checks                   | `eslint` **10.16.0**, `typescript-eslint` **8.74.0**, `prettier` **3.10.1**                                                               |
+| Local services                  | `postgres:17.12-bookworm`, `rustfs/rustfs:1.0.7`                                                                                          |
 
 Supporting type packages will match the selected runtime and libraries; specifically use Node 24 types rather than the latest Node 26 types. shadcn component dependencies depend on the components actually selected; pin those during scaffolding.
 
@@ -51,7 +51,7 @@ Supporting type packages will match the selected runtime and libraries; specific
 - PostgreSQL 17 is a maintained release and a conservative hosted-provider target. The selected Docker tags exist for ARM64, matching this Mac. RustFS 1.0.7 is a stable release; MinIO's upstream repository is archived, so it is not the default local store.
 - The official Nest authorization/authentication packages were also checked: currently 0.1.4/0.1.8. For this small workflow, use the familiar stable JWT module plus explicit guards and policy methods, keeping the business rules easy to inspect without adopting those new packages.
 
-Verification so far: an isolated pnpm 10.20.0 resolution of the listed dependencies completed successfully with `--lockfile-only --strict-peer-dependencies --ignore-scripts` (670 packages resolved). This checks package and peer compatibility, not application runtime behavior. No dependency installation or lockfile was added to the application repository. Docker manifests also confirmed ARM64 availability for the selected service images.
+Initial verification: an isolated pnpm 10.20.0 resolution of the listed dependencies completed successfully with `--lockfile-only --strict-peer-dependencies --ignore-scripts` (670 packages resolved). This checked package and peer compatibility. The health implementation subsequently added the first real workspace manifests and lockfile. Docker manifests also confirmed ARM64 availability for the selected service images.
 
 ## Authentication
 
@@ -63,19 +63,20 @@ Use a random opaque refresh token with only its cryptographic digest stored in a
 
 ## Authorization with NestJS
 
-Register the JWT authentication guard globally via `APP_GUARD`; use an explicit public decorator for login and health. It attaches a trusted actor to the request. Register a permission guard after it; routes declare typed permissions such as `po:create`, `po:submit`, `po:approve`, and `po:reject`. Undeclared API handlers should fail closed unless explicitly marked as authenticated-only/public.
+Register the planned JWT authentication guard globally via `APP_GUARD`; use an explicit public decorator for login and health. It attaches a trusted actor to the request after checking current account/session state. Routes then use the implemented `@Roles('CREATOR')` or `@Roles('APPROVER')` decorator and `RolesGuard`. Business routes must declare a role; global authentication must protect routes by default.
 
-A small `PoPolicy` service evaluates the actual document: `canView(actor, po)`, `canEdit(actor, po)`, `canSubmit(actor, po)`, and `canDecide(actor, po)`. Roles are a set; Creator+Approver grants both workspaces but no own-PO decision bypass. Keep workflow-state failures distinguishable from permission failures.
+`PurchaseOrderPolicy` evaluates ownership and current state. Store roles as a PostgreSQL enum array on `users` so Creator+Approver grants both workspaces. Admin grants read access to all POs; it does not grant approval or bypass the own-PO restriction. Keep workflow-state failures distinguishable from permission failures. Authentication and PO route wiring are not implemented yet.
 
-| Operation | Required conditions |
-| --- | --- |
-| Create | Creator capability; creator ID always comes from authenticated actor |
-| Read own PO | Creator capability and matching creator ID |
-| Approval inbox/read for decision | Approver capability and SUBMITTED status |
-| Edit | Creator capability, own PO, DRAFT or REJECTED |
-| Submit/resubmit | Creator capability, own PO, DRAFT or REJECTED, valid server-side checks |
-| Approve/reject | Approver capability, different creator, SUBMITTED; rejection reason required |
-| View original PDF/history | Same visibility policy as its PO |
+| Operation                        | Required conditions                                                          |
+| -------------------------------- | ---------------------------------------------------------------------------- |
+| Create                           | Creator capability; creator ID always comes from authenticated actor         |
+| Read own PO                      | Creator capability and matching creator ID                                   |
+| Read all POs                     | Admin role                                                                   |
+| Approval inbox/read for decision | Approver capability and SUBMITTED status                                     |
+| Edit                             | Creator capability, own PO, DRAFT or REJECTED                                |
+| Submit/resubmit                  | Creator capability, own PO, DRAFT or REJECTED, valid server-side checks      |
+| Approve/reject                   | Approver capability, different creator, SUBMITTED; rejection reason required |
+| View original PDF/history        | Same visibility policy as its PO                                             |
 
 Scope list queries by trusted actor permissions. Recheck resource policies inside the Prisma transaction against the current document/revision. Update status conditionally and insert its audit event in that same transaction. A route guard alone cannot prevent a state change between authorization and write. Use revision checks for stale edits and racing submissions too.
 
@@ -83,7 +84,7 @@ Return 401 for missing/invalid auth, 404 for inaccessible PO IDs, 403 for forbid
 
 ## Database, shared validation, and storage
 
-Use Prisma migrations for users/roles, sessions, POs, line items, files, and append-only action history. Define a globally unique canonical PO number in Postgres. Normalize conservatively by trimming and ignoring letter case while preserving the original display value and punctuation.
+The initial Prisma migrations define users (with enum-array roles), auth sessions, POs (including original PDF references), line items, submission snapshots, and append-only action history. There is no roles or files join table. A globally unique canonical PO number trims whitespace and ignores letter case while preserving the original display value and punctuation. See [the data model](DATA_MODEL.md) for columns, constraints, transaction ordering, and authorization boundaries.
 
 Share Zod request/response contracts and pure domain calculations. Keep incomplete draft and submit schemas separate. On submit, validate the persisted current revision again on the server. The API owns creator IDs, statuses, decision actors, and audit times.
 

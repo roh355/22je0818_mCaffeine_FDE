@@ -1,0 +1,7 @@
+node_modules/
+**/dist/
+pnpm-lock.yaml
+ai-session/
+*.pdf
+.env
+.env.*

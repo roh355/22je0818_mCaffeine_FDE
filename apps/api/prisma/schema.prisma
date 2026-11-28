@@ -1,0 +1,164 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  CREATOR
+  APPROVER
+  ADMIN
+}
+
+enum PoStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum PoAction {
+  CREATED
+  UPDATED
+  SUBMITTED
+  APPROVED
+  REJECTED
+  RESUBMITTED
+}
+
+enum ExtractionMethod {
+  TEXT_LAYER
+  MANUAL
+  OCR
+}
+
+enum ExtractionStatus {
+  PENDING
+  EXTRACTED
+  UNREADABLE
+  FAILED
+}
+
+model User {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  username     String   @unique @db.VarChar(80)
+  displayName  String   @map("display_name") @db.VarChar(120)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  roles          Role[]                @default([])
+  sessions       AuthSession[]
+  purchaseOrders PurchaseOrder[]       @relation("PoCreator")
+  actions        PurchaseOrderAction[] @relation("ActionActor")
+
+  @@map("users")
+}
+
+model AuthSession {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  refreshTokenHash String    @unique @map("refresh_token_hash") @db.Char(64)
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user             User      @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("auth_sessions")
+}
+
+model PurchaseOrder {
+  id                      String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  poNumber                String?                 @map("po_number") @db.VarChar(100)
+  poNumberNormalized      String?                 @unique @map("po_number_normalized") @db.VarChar(100)
+  poDate                  DateTime?               @map("po_date") @db.Date
+  vendorName              String?                 @map("vendor_name") @db.VarChar(255)
+  documentTotalPaise      BigInt?                 @map("document_total_paise")
+  currency                String                  @default("INR") @db.Char(3)
+  status                  PoStatus                @default(DRAFT)
+  version                 Int                     @default(1)
+  createdById             String                  @map("created_by_id") @db.Uuid
+  originalFileBucket      String?                 @map("original_file_bucket") @db.VarChar(63)
+  originalFileKey         String?                 @map("original_file_key") @db.VarChar(1024)
+  originalFilename        String?                 @map("original_filename") @db.VarChar(255)
+  originalFileSizeBytes   Int?                    @map("original_file_size_bytes")
+  originalFileContentType String?                 @map("original_file_content_type") @db.VarChar(100)
+  originalFileSha256      String?                 @map("original_file_sha256") @db.Char(64)
+  originalFileUploadedAt  DateTime?               @map("original_file_uploaded_at") @db.Timestamptz(3)
+  extractionStatus        ExtractionStatus        @default(PENDING) @map("extraction_status")
+  extractionDiagnostics   Json?                   @map("extraction_diagnostics")
+  extractionMethod        ExtractionMethod        @default(MANUAL) @map("extraction_method")
+  createdAt               DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdBy               User                    @relation("PoCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  lineItems               PurchaseOrderLineItem[]
+  revisions               PurchaseOrderRevision[]
+  actions                 PurchaseOrderAction[]
+
+  @@unique([originalFileBucket, originalFileKey])
+  @@index([originalFileSha256])
+  @@index([createdById, updatedAt])
+  @@index([status, updatedAt])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderLineItem {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  purchaseOrderId String        @map("purchase_order_id") @db.Uuid
+  position        Int
+  sku             String?       @db.VarChar(100)
+  description     String?
+  quantity        Decimal?      @db.Decimal(18, 4)
+  unitPricePaise  BigInt?       @map("unit_price_paise")
+  lineTotalPaise  BigInt?       @map("line_total_paise")
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([purchaseOrderId, position])
+  @@map("purchase_order_line_items")
+}
+
+model PurchaseOrderRevision {
+  id              String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  purchaseOrderId String                @map("purchase_order_id") @db.Uuid
+  number          Int
+  poVersion       Int                   @map("po_version")
+  schemaVersion   Int                   @default(1) @map("schema_version")
+  snapshot        Json
+  submittedAt     DateTime              @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  purchaseOrder   PurchaseOrder         @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actions         PurchaseOrderAction[]
+
+  @@unique([purchaseOrderId, number])
+  @@unique([purchaseOrderId, poVersion])
+  @@unique([id, purchaseOrderId])
+  @@map("purchase_order_revisions")
+}
+
+model PurchaseOrderAction {
+  id              String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  purchaseOrderId String                 @map("purchase_order_id") @db.Uuid
+  actorId         String                 @map("actor_id") @db.Uuid
+  action          PoAction
+  fromStatus      PoStatus?              @map("from_status")
+  toStatus        PoStatus               @map("to_status")
+  poVersion       Int                    @map("po_version")
+  revisionId      String?                @map("revision_id") @db.Uuid
+  remark          String?
+  occurredAt      DateTime               @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  purchaseOrder   PurchaseOrder          @relation(fields: [purchaseOrderId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  actor           User                   @relation("ActionActor", fields: [actorId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  revision        PurchaseOrderRevision? @relation(fields: [revisionId, purchaseOrderId], references: [id, purchaseOrderId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([purchaseOrderId, poVersion])
+  @@index([actorId, occurredAt])
+  @@map("purchase_order_actions")
+}

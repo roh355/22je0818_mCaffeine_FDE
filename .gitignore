@@ -35,6 +35,7 @@ coverage/
 playwright-report/
 test-results/
 *.tsbuildinfo
+/apps/api/src/generated/
 __pycache__/
 *.py[cod]
 .venv/

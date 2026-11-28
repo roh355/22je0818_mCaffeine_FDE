@@ -1,6 +1,6 @@
 # Local infrastructure
 
-The application is still being planned. These commands prepare its PostgreSQL and S3-compatible dependencies; they do not start an API or frontend.
+The NestJS health API and React health screen form the first application slice. These commands prepare PostgreSQL, S3-compatible storage, and the initial database schema. Login and PO workflows are still pending.
 
 ## Start
 
@@ -15,11 +15,11 @@ docker compose ps
 
 The setup script creates a local `.env` with fresh random credentials and restrictive file permissions. It refuses to overwrite an existing file. The committed `.env.example` contains variable names only. Existing `.env` users can add missing settings manually; avoid printing credentials in logs or pasting them into chat.
 
-| Service | Address | Persistence |
-| --- | --- | --- |
-| PostgreSQL 17.12 | `localhost:5432` | `postgres-data` named volume |
-| RustFS 1.0.7 S3 API | `http://localhost:9000` | `object-data` named volume |
-| RustFS console | `http://localhost:9001` | Same storage service |
+| Service             | Address                 | Persistence                  |
+| ------------------- | ----------------------- | ---------------------------- |
+| PostgreSQL 17.12    | `localhost:5432`        | `postgres-data` named volume |
+| RustFS 1.0.7 S3 API | `http://localhost:9000` | `object-data` named volume   |
+| RustFS console      | `http://localhost:9001` | Same storage service         |
 
 Ports bind to `127.0.0.1`. The RustFS console uses `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` from your local `.env`. These are development bootstrap credentials. The one-shot `storage-init` setup service creates the bucket named by `S3_BUCKET` idempotently and blocks public access, then exits successfully. It is run explicitly so it is not treated as a continuously running service.
 
@@ -32,6 +32,40 @@ docker compose stop
 ```
 
 `docker compose down` removes the containers/network and retains named-volume data. Do not add `--volumes` unless you intentionally want to delete the local database and stored PDFs. Container credentials initialize persistent state; changing an environment password does not reset an existing database volume.
+
+## Run the health API
+
+With Node 24.22.3 active and the services started:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm db:migrate
+pnpm build
+pnpm start:api
+```
+
+Open `http://localhost:3000/health`. This route is public: no login, cookie, or token is required. It is explicitly marked with `@Public()` so the future global authentication guard can preserve that behavior. Keep `/health` at the root when adding an API prefix later.
+
+Every request runs `SELECT 1` through the application's Prisma client/pg adapter and an authenticated `HeadBucket` through the S3 client, in parallel. Dependency operations have a 2-second timeout and no result caching. The client connects lazily, allowing the API to serve a 503 health response while PostgreSQL is unavailable.
+
+- Both dependencies reachable: HTTP 200, `status: "ok"`.
+- Database or bucket unavailable/inaccessible: HTTP 503, `status: "error"`, with each dependency's `up`/`down` state.
+- Responses include check time and elapsed milliseconds, with `Cache-Control: no-store`; they omit endpoint addresses, credentials, exceptions, and stack traces.
+
+The development API binds to localhost. Production mode binds to all interfaces for deployment. `pnpm --filter @po/api start:prod` reads the host's environment rather than requiring a local `.env` file. Public internet access will use the eventual deployment URL; there is no internet deployment yet.
+
+```sh
+pnpm typecheck
+pnpm test
+```
+
+Vitest suites are scaffolded for health responses, component states, and currency normalization; a complete passing test run is not yet recorded. Run `pnpm dev` to watch both apps and the shared packages, then open `http://localhost:5173` for the live health screen.
+
+## Database schema changes
+
+`pnpm db:migrate` applies committed migrations without deleting records. `pnpm --filter @po/api db:validate` validates the Prisma schema. Builds generate the ignored Prisma client automatically. The Prisma CLI loads the root local `.env`; hosted deployments supply `DATABASE_URL` in their environment.
+
+The schema includes custom SQL checks/triggers for workflow and audit rules, so use migrations rather than `prisma db push`. See [the data model](DATA_MODEL.md). Demo users, login, and PO services have not been implemented yet.
 
 ## Later deployment
 

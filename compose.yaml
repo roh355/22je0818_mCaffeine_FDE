@@ -8,11 +8,11 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run node scripts/setup-local-env.mjs}
       POSTGRES_DB: ${POSTGRES_DB:?Run node scripts/setup-local-env.mjs}
     ports:
-      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+      - '127.0.0.1:${POSTGRES_PORT:-5432}:5432'
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 5s
       retries: 20
@@ -23,18 +23,18 @@ services:
     environment:
       RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:?Run node scripts/setup-local-env.mjs}
       RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:?Run node scripts/setup-local-env.mjs}
-      RUSTFS_ADDRESS: ":9000"
-      RUSTFS_CONSOLE_ADDRESS: ":9001"
-      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ADDRESS: ':9000'
+      RUSTFS_CONSOLE_ADDRESS: ':9001'
+      RUSTFS_CONSOLE_ENABLE: 'true'
       RUSTFS_OBS_LOGGER_LEVEL: warn
-    command: ["/data"]
+    command: ['/data']
     ports:
-      - "127.0.0.1:${S3_PORT:-9000}:9000"
-      - "127.0.0.1:${S3_CONSOLE_PORT:-9001}:9001"
+      - '127.0.0.1:${S3_PORT:-9000}:9000'
+      - '127.0.0.1:${S3_CONSOLE_PORT:-9001}:9001'
     volumes:
       - object-data:/data
     healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:9000/health"]
+      test: ['CMD', 'curl', '--fail', '--silent', 'http://127.0.0.1:9000/health']
       interval: 5s
       timeout: 5s
       retries: 30
@@ -42,7 +42,7 @@ services:
 
   storage-init:
     image: rustfs/rustfs:1.0.7
-    profiles: ["setup"]
+    profiles: ['setup']
     depends_on:
       object-storage:
         condition: service_healthy
@@ -51,7 +51,7 @@ services:
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Run node scripts/setup-local-env.mjs}
       S3_BUCKET: ${S3_BUCKET:?Run node scripts/setup-local-env.mjs}
       RC_CONFIG_DIR: /tmp/rustfs-client
-    entrypoint: ["/bin/sh", "-ec"]
+    entrypoint: ['/bin/sh', '-ec']
     command:
       - |
         export RC_HOST_local="http://$${S3_ACCESS_KEY_ID}:$${S3_SECRET_ACCESS_KEY}@object-storage:9000"

@@ -1,0 +1,22 @@
+{
+  "name": "po-approvals",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.20.0",
+  "engines": {
+    "node": ">=24.15.0 <25"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "dev": "pnpm build && pnpm -r --parallel dev",
+    "start:api": "pnpm --filter @po/api start",
+    "db:migrate": "pnpm --filter @po/api db:migrate",
+    "typecheck": "pnpm --filter './packages/**' build && pnpm -r typecheck",
+    "test": "pnpm --filter './packages/**' build && pnpm -r test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "prettier": "3.10.1"
+  }
+}
