@@ -97,7 +97,7 @@ The seed script has created these five local accounts:
 | `lead1`     | Creator + Approver |
 | `admin1`    | Admin              |
 
-Sign in using a seeded username and the private root `.env` value `SEED_PASSWORD`. Passwords are hashed with bcrypt and never published. Six synthetic POs have three items each, split across creator1, creator2, and lead1, covering all four states, a total mismatch, a rejection reason, and an own-PO decision scenario. Their PDF attachments reuse the supplied samples and do not match the synthetic field values; this is demo data, not PDF extraction output. See [seed data and setup](docs/SEED_DATA.md) for details.
+Sign in using a seeded username and the private root `.env` value `SEED_PASSWORD`. Passwords are stored as individually salted bcrypt hashes and never published. Six synthetic POs have three items each, split across creator1, creator2, and lead1, covering all four states, a total mismatch, a rejection reason, and an own-PO decision scenario. Their PDF attachments reuse the supplied samples and do not match the synthetic field values; this is demo data, not PDF extraction output. See [seed data and setup](docs/SEED_DATA.md) for details.
 
 - [Build log](BUILD_LOG.md): significant decisions, problems, fixes, and verification evidence.
 - [AI session instructions](ai-session/README.md): location and handling for the later full conversation export.

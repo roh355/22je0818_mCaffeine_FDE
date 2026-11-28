@@ -105,6 +105,12 @@ Keep entries for decisions that affect the design, meaningful milestones, and is
 - **Policy foundations:** Updated the read policy and added typed Prisma union/tab scopes. Reviewed requires a current APPROVED/REJECTED state plus an actual persisted APPROVED/REJECTED event by this actor. Historical viewing alone does not qualify. A resubmitted PO moves out of Reviewed into Pending review until decided again. Role loss removes the corresponding visibility. The own-PO decision prohibition is unchanged.
 - **Ordering:** Mine groups Draft/Rejected first, Submitted next, Approved last; newest update first within each group, then stable UUID order. Shared tab/priority contracts and the data-model notes record this. Future list queries must scope and sort in SQL before pagination. PO tab screens and list/detail endpoints remain pending; no PO UI completion is claimed.
 
+## 2026-11-28 — Set the requested local demo password
+
+- **User direction:** Simplify the local dummy password. Updated all five local demo accounts in one transaction with separately salted bcrypt cost-12 hashes, incremented their user versions, and revoked prior sessions. No plaintext password is stored in the users table.
+- **Setup consistency:** Updated the ignored local seed setting and allowed nonempty passwords of at most 72 UTF-8 bytes in the localhost/non-production seed commands. Repeated ordinary seeds continue preserving existing accounts; the explicit reset was performed only for this request.
+- **Publication:** Automatic approval review rejected publishing the literal demo credential to the public repository. Removed that value from candidate source/documentation; it stays in the ignored local environment and database hashes. Service credentials, the private brief, and raw transcript remain excluded from Git.
+
 ## Entry format for future updates
 
 ### YYYY-MM-DD — Short title

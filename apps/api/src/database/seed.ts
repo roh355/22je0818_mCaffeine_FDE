@@ -18,9 +18,9 @@ async function seed() {
     throw new Error('This demo seed command is restricted to a local development database');
   }
   const password = process.env.SEED_PASSWORD;
-  if (!password || password.length < 12 || Buffer.byteLength(password, 'utf8') > 72) {
+  if (!password || Buffer.byteLength(password, 'utf8') > 72) {
     throw new Error(
-      'Set SEED_PASSWORD in the local environment: at least 12 characters and at most 72 UTF-8 bytes',
+      'Set SEED_PASSWORD in the local environment: nonempty and at most 72 UTF-8 bytes',
     );
   }
 

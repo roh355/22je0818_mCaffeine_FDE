@@ -17,10 +17,8 @@ function main() {
     throw new Error('Demo database setup is restricted to a local development database.');
   }
   const password = process.env.SEED_PASSWORD;
-  if (!password || password.length < 12 || Buffer.byteLength(password, 'utf8') > 72) {
-    throw new Error(
-      'Configure SEED_PASSWORD (12+ characters; at most 72 UTF-8 bytes) before setup.',
-    );
+  if (!password || Buffer.byteLength(password, 'utf8') > 72) {
+    throw new Error('Configure SEED_PASSWORD (nonempty; at most 72 UTF-8 bytes) before setup.');
   }
   for (const name of [
     'S3_ENDPOINT',

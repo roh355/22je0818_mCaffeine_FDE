@@ -16,7 +16,7 @@ The fixtures/script follow the current schema: one unique `poNumber`, a single s
 
 The first four accounts are required by the brief. The fifth supports the added Admin requirement. New accounts use `SEED_PASSWORD` from the local environment, hashed individually with bcrypt at cost 12. No plaintext passwords or hashes are committed. Account rows exist locally and can sign in at `/login` with the existing private `SEED_PASSWORD`. New accounts default to ACTIVE; rerunning seeds preserves changed roles/status/passwords.
 
-The environment generator supplies a random seed password for new setups. For an older `.env`, add a `SEED_PASSWORD` value before running setup (12+ characters and at most 72 UTF-8 bytes). A private random value was added to the current local environment without changing other credentials. When deployed demo accounts are enabled, list their final assessment login details in the submission README as required by the brief.
+The environment generator supplies a random seed password for new setups. The current local accounts were explicitly changed to the user-requested demo password, using separately salted bcrypt cost-12 hashes, and their prior sessions were revoked. Their current login value is recorded only in the ignored local `SEED_PASSWORD` setting. The localhost/non-production seed commands accept a nonempty password of at most 72 UTF-8 bytes, supporting simple local demo credentials. When deployed demo accounts are enabled, list their final assessment login details in the submission README as required by the brief.
 
 ## Purchase orders
 
