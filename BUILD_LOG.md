@@ -31,6 +31,17 @@ Keep entries for decisions that affect the design, meaningful milestones, and is
 - **Design details:** Added `docs/STACK_PLAN.md` with a concrete library shortlist, auth and deployment boundaries, transaction/audit handling, and PDF/manual-entry strategy. It is a proposal; no dependencies or application code have been added.
 - **Evidence:** Checked the new sample paths and ignore behavior. Git still excludes the original brief and other PDFs, including files placed in `samples/`. Consulted primary library documentation for the proposed stack.
 
+## 2026-11-28 — NestJS stack, local services, and identity
+
+- **Decision:** Follow the user's choices: NestJS with the Express adapter, JWT and bcrypt authentication, Prisma for PostgreSQL, AWS SDK v3 for S3-compatible storage, and Vitest as the only test runner. Keep shared Zod contracts and domain validation. Use explicit permission guards plus a PO policy for ownership/status checks, repeated inside write transactions.
+- **Compatibility issues avoided:** This machine runs EOL Node 25; pin Node 24.22.3 LTS for the project. Nest generators require TypeScript 6, while the latest TypeScript is 7; select 6.0.3. Prisma CLI's latest tag points to an 8.0 release candidate while the stable client is 7.10.1; pin CLI/client/pg adapter to 7.10.1. Nest's Vitest setup needs SWC decorator metadata. Full details and selected versions are in `docs/STACK_PLAN.md`.
+- **Storage decision:** Use stable RustFS 1.0.7 locally because the upstream MinIO repository is archived. Pin PostgreSQL 17.12. Both Docker tags support ARM64. Hosted endpoints and credentials will be environment configuration; data migration, TLS, and hosted resource provisioning remain separate deployment tasks.
+- **Infrastructure:** Added Compose, a names-only `.env.example`, and a local environment generator using fresh random credentials, mode 0600, and no overwrite. Started Docker Desktop and both services with persistent volumes and localhost-bound ports. A one-shot setup service creates the configured bucket and blocks public access.
+- **Verification:** Isolated strict pnpm peer resolution passed (670 packages) without installing/scaffolding the application. Compose validation and health checks passed. An authenticated Postgres TCP query returned 17.12. AWS SDK v3 put/get and signed GET succeeded; unsigned GET returned 403, and the temporary object was deleted. Environment keys/example permissions and overwrite protection were checked. Application runtime and business-rule tests remain pending.
+- **Visual direction:** Minimal accounting ledger, thin borders, restrained status colors, IBM Plex Mono for structure/figures, Plex Sans for longer text, and sparse labeled Lucide icons.
+- **Identity and publication:** User supplied Rohan Sony, admission number `22je0818`, and authorized creating a public GitHub repository using the logged-in CLI account. Added an honest project-status README with that identity and current setup instructions.
+- **Remote:** Created `https://github.com/roh355/22je0818_mCaffeine_FDE` under the active `roh355` account and connected `origin`. Before publishing, checked intended text files and existing history for generated credentials and reviewer contacts, and confirmed historical PDFs are only the four allowed samples. The private brief, local `.env`, and raw transcript remain excluded.
+
 ## Entry format for future updates
 
 ### YYYY-MM-DD — Short title
