@@ -2,6 +2,7 @@ import {
   Body,
   BadRequestException,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -64,6 +65,15 @@ export class PurchaseOrdersController {
     @Body() body: unknown,
   ) {
     return this.purchaseOrders.updateDraft(request.user!, id, parseInput(poDraftInputSchema, body));
+  }
+
+  @Delete(':id')
+  @Roles('CREATOR')
+  deleteDraft(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', purchaseOrderIdPipe) id: string,
+  ) {
+    return this.purchaseOrders.deleteDraft(request.user!, id);
   }
 
   @Post(':id/upload')

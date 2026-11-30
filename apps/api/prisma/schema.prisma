@@ -3,6 +3,7 @@ generator client {
   output              = "../src/generated/prisma"
   moduleFormat        = "esm"
   importFileExtension = "js"
+  previewFeatures     = ["partialIndexes"]
 }
 
 datasource db {
@@ -30,6 +31,7 @@ enum PoStatus {
 enum PoAction {
   CREATED
   UPDATED
+  DELETED
   SUBMITTED
   APPROVED
   REJECTED
@@ -84,7 +86,7 @@ model AuthSession {
 
 model PurchaseOrder {
   id                    String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  poNumber              String?                 @unique @map("po_number") @db.VarChar(100)
+  poNumber              String?                 @map("po_number") @db.VarChar(100)
   poDate                DateTime?               @map("po_date") @db.Date
   vendorName            String?                 @map("vendor_name") @db.VarChar(255)
   documentTotalPaise    BigInt?                 @map("document_total_paise")
@@ -96,6 +98,7 @@ model PurchaseOrder {
   extractionStatus      ExtractionStatus        @default(PENDING) @map("extraction_status")
   extractionDiagnostics Json?                   @map("extraction_diagnostics")
   extractionMethod      ExtractionMethod        @default(MANUAL) @map("extraction_method")
+  deletedAt             DateTime?               @map("deleted_at") @db.Timestamptz(3)
   createdAt             DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt             DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   createdBy             User                    @relation("PoCreator", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -103,6 +106,7 @@ model PurchaseOrder {
   revisions             PurchaseOrderRevision[]
   actions               PurchaseOrderAction[]
 
+  @@unique([poNumber], where: { deletedAt: null }, map: "purchase_orders_po_number_key")
   @@index([createdById, updatedAt])
   @@index([status, updatedAt])
   @@map("purchase_orders")

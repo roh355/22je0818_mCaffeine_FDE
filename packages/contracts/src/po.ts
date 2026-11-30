@@ -2,7 +2,14 @@ import { z } from 'zod';
 
 export const roleSchema = z.enum(['CREATOR', 'APPROVER', 'ADMIN']);
 export const poStatusSchema = z.enum(['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED']);
-export const poActionSchema = z.enum(['CREATED', 'UPDATED', 'SUBMITTED', 'APPROVED', 'REJECTED']);
+export const poActionSchema = z.enum([
+  'CREATED',
+  'UPDATED',
+  'DELETED',
+  'SUBMITTED',
+  'APPROVED',
+  'REJECTED',
+]);
 export const poTabSchema = z.enum(['ALL', 'MINE', 'PENDING_REVIEW', 'REVIEWED']);
 export const PO_TABS = [
   { key: 'ALL', label: 'All', role: 'ADMIN' },

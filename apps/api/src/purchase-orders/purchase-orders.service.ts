@@ -123,6 +123,7 @@ export class PurchaseOrdersService {
   async list(actor: Principal, query: PurchaseOrderListQuery) {
     const scope = purchaseOrderTabScope(actor, query.tab);
     const where: Prisma.PurchaseOrderWhereInput = {
+      deletedAt: null,
       AND: [
         scope,
         ...(query.status ? [{ status: query.status }] : []),
@@ -206,7 +207,7 @@ export class PurchaseOrdersService {
 
   async get(actor: Principal, id: string) {
     const order = await this.db.client.purchaseOrder.findFirst({
-      where: { id, ...purchaseOrderReadScope(actor) },
+      where: { id, deletedAt: null, ...purchaseOrderReadScope(actor) },
       include: orderInclude,
     });
     if (!order) throw new NotFoundException('Purchase order not found.');
@@ -216,7 +217,7 @@ export class PurchaseOrdersService {
 
   async getPdf(actor: Principal, id: string) {
     const order = await this.db.client.purchaseOrder.findFirst({
-      where: { id, ...purchaseOrderReadScope(actor) },
+      where: { id, deletedAt: null, ...purchaseOrderReadScope(actor) },
       select: {
         id: true,
         createdById: true,
@@ -239,7 +240,7 @@ export class PurchaseOrdersService {
       throw new BadRequestException('The selected file is not a PDF.');
 
     const current = await this.db.client.purchaseOrder.findUnique({
-      where: { id },
+      where: { id, deletedAt: null },
       select: { id: true, createdById: true, status: true, originalFile: true },
     });
     if (!current) throw new NotFoundException('Purchase order not found.');
@@ -275,7 +276,7 @@ export class PurchaseOrdersService {
     const warnings = [...extraction.warnings];
     if (extraction.fields.poNumber) {
       const duplicate = await this.db.client.purchaseOrder.findFirst({
-        where: { poNumber: extraction.fields.poNumber, id: { not: id } },
+        where: { poNumber: extraction.fields.poNumber, id: { not: id }, deletedAt: null },
         select: { id: true },
       });
       if (duplicate)
@@ -284,7 +285,7 @@ export class PurchaseOrdersService {
 
     const order = await this.db.client.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${id}::uuid FOR UPDATE`;
-      const locked = await tx.purchaseOrder.findUnique({ where: { id } });
+      const locked = await tx.purchaseOrder.findUnique({ where: { id, deletedAt: null } });
       if (!locked) throw new NotFoundException('Purchase order not found.');
       this.policy.assertEditable(actor, locked);
       if (locked.originalFile)
@@ -344,7 +345,7 @@ export class PurchaseOrdersService {
       throw new ServiceUnavailableException('OpenAI PDF fallback is not configured.');
 
     const current = await this.db.client.purchaseOrder.findUnique({
-      where: { id },
+      where: { id, deletedAt: null },
       select: { id: true, createdById: true, status: true, originalFile: true },
     });
     if (!current) throw new NotFoundException('Purchase order not found.');
@@ -369,7 +370,7 @@ export class PurchaseOrdersService {
     const warnings = ['OpenAI suggested these fields. Review them against the PDF before saving.'];
     if (fields.poNumber) {
       const duplicate = await this.db.client.purchaseOrder.findFirst({
-        where: { poNumber: fields.poNumber, id: { not: id } },
+        where: { poNumber: fields.poNumber, id: { not: id }, deletedAt: null },
         select: { id: true },
       });
       if (duplicate)
@@ -417,7 +418,7 @@ export class PurchaseOrdersService {
 
     const order = await this.db.client.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${id}::uuid FOR UPDATE`;
-      const locked = await tx.purchaseOrder.findUnique({ where: { id } });
+      const locked = await tx.purchaseOrder.findUnique({ where: { id, deletedAt: null } });
       if (!locked) throw new NotFoundException('Purchase order not found.');
       this.policy.assertEditable(actor, locked);
       const lockedFile = locked.originalFile ? storedPdfSchema.parse(locked.originalFile) : null;
@@ -483,14 +484,17 @@ export class PurchaseOrdersService {
   async updateDraft(actor: Principal, id: string, input: PoDraftInput) {
     const order = await this.db.client.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${id}::uuid FOR UPDATE`;
-      const current = await tx.purchaseOrder.findUnique({ where: { id }, include: orderInclude });
+      const current = await tx.purchaseOrder.findUnique({
+        where: { id, deletedAt: null },
+        include: orderInclude,
+      });
       if (!current) throw new NotFoundException('Purchase order not found.');
       this.policy.assertEditable(actor, current);
       const number = input.poNumber ? input.poNumber.toUpperCase() : null;
       if (
         number &&
         (await tx.purchaseOrder.findFirst({
-          where: { poNumber: number, id: { not: id } },
+          where: { poNumber: number, id: { not: id }, deletedAt: null },
           select: { id: true },
         }))
       )
@@ -531,10 +535,48 @@ export class PurchaseOrdersService {
     return serialize(order);
   }
 
+  async deleteDraft(actor: Principal, id: string) {
+    await this.db.client.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${id}::uuid FOR UPDATE`;
+      const current = await tx.purchaseOrder.findUnique({
+        where: { id, deletedAt: null },
+        select: { id: true, createdById: true, status: true },
+      });
+      if (!current) throw new NotFoundException('Purchase order not found.');
+      this.policy.assertEditable(actor, current);
+      if (current.status !== 'DRAFT')
+        throw new ConflictException('Only draft purchase orders can be deleted.');
+
+      const updated = await tx.purchaseOrder.update({
+        where: { id },
+        data: { deletedAt: new Date(), version: { increment: 1 } },
+      });
+      await tx.purchaseOrderAction.create({
+        data: {
+          purchaseOrderId: id,
+          actorId: actor.id,
+          action: 'DELETED',
+          fromStatus: 'DRAFT',
+          toStatus: 'DRAFT',
+          poVersion: updated.version,
+          remark: 'Draft removed from the creator workspace.',
+        },
+      });
+    });
+    this.logger.info(
+      { actorId: actor.id, purchaseOrderId: id },
+      'Purchase order draft deleted',
+    );
+    return { id, deleted: true };
+  }
+
   async submit(actor: Principal, id: string) {
     const order = await this.db.client.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${id}::uuid FOR UPDATE`;
-      const current = await tx.purchaseOrder.findUnique({ where: { id }, include: orderInclude });
+      const current = await tx.purchaseOrder.findUnique({
+        where: { id, deletedAt: null },
+        include: orderInclude,
+      });
       if (!current) throw new NotFoundException('Purchase order not found.');
       this.policy.assertSubmittable(actor, current);
       const input: PoDraftInput = {
@@ -610,7 +652,10 @@ export class PurchaseOrdersService {
   async approve(actor: Principal, id: string) {
     const order = await this.db.client.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${id}::uuid FOR UPDATE`;
-      const current = await tx.purchaseOrder.findUnique({ where: { id }, include: orderInclude });
+      const current = await tx.purchaseOrder.findUnique({
+        where: { id, deletedAt: null },
+        include: orderInclude,
+      });
       if (!current) throw new NotFoundException('Purchase order not found.');
       this.policy.assertDecidable(actor, current);
       const revision = await tx.purchaseOrderRevision.findFirst({
@@ -649,7 +694,10 @@ export class PurchaseOrdersService {
       throw new BadRequestException('A rejection reason of 1 to 2,000 characters is required.');
     const order = await this.db.client.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${id}::uuid FOR UPDATE`;
-      const current = await tx.purchaseOrder.findUnique({ where: { id }, include: orderInclude });
+      const current = await tx.purchaseOrder.findUnique({
+        where: { id, deletedAt: null },
+        include: orderInclude,
+      });
       if (!current) throw new NotFoundException('Purchase order not found.');
       this.policy.assertDecidable(actor, current);
       const revision = await tx.purchaseOrderRevision.findFirst({

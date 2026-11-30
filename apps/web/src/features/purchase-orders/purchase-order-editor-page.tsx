@@ -87,6 +87,7 @@ const blankDraft = (): PoDraftInput => ({
 const actionLabels: Record<PoAction, string> = {
   CREATED: 'Draft created',
   UPDATED: 'Draft updated',
+  DELETED: 'Draft deleted',
   SUBMITTED: 'Submitted for review',
   APPROVED: 'Approved',
   REJECTED: 'Rejected',
@@ -184,6 +185,7 @@ export function PurchaseOrderEditorPage() {
   const [draft, setDraft] = useState<PoDraftInput>(blankDraft);
   const [rejectionReason, setRejectionReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [deletingDraft, setDeletingDraft] = useState(false);
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [uploadingPdf, setUploadingPdf] = useState(false);
   const [fixingPdf, setFixingPdf] = useState(false);
@@ -434,6 +436,39 @@ export function PurchaseOrderEditorPage() {
     } catch (failure) {
       reportFailure(failure);
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function deleteDraft() {
+    if (!id || isNew || order?.status !== 'DRAFT' || !editable) return;
+    if (
+      !window.confirm(
+        'Delete this draft? It will disappear from your workspace. Unsaved changes will be lost; its audit record will be retained.',
+      )
+    )
+      return;
+    setBusy(true);
+    setDeletingDraft(true);
+    try {
+      const response = await apiRequest(`/api/purchase-orders/${id}`, { method: 'DELETE' });
+      if (
+        !response ||
+        typeof response !== 'object' ||
+        !('id' in response) ||
+        response.id !== id ||
+        !('deleted' in response) ||
+        response.deleted !== true
+      )
+        throw new Error('The server did not confirm that the draft was deleted.');
+      await queryClient.invalidateQueries({ queryKey: ['purchase-orders'] });
+      queryClient.removeQueries({ queryKey: ['purchase-order', id] });
+      toast.show('Draft deleted.', 'success');
+      navigate('/', { replace: true });
+    } catch (failure) {
+      reportFailure(failure);
+    } finally {
+      setDeletingDraft(false);
       setBusy(false);
     }
   }
@@ -1058,15 +1093,26 @@ export function PurchaseOrderEditorPage() {
           </p>
           <div className="po-form-actions">
             <button className="button" type="submit" disabled={busy || uploadingPdf || fixingPdf}>
-              {busy ? 'Saving…' : 'Save draft'}
+              {busy && !deletingDraft ? 'Saving…' : 'Save draft'}
             </button>
+            {!isNew && order?.status === 'DRAFT' && editable && (
+              <button
+                className="button"
+                type="button"
+                disabled={busy || uploadingPdf || fixingPdf}
+                onClick={() => void deleteDraft()}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                {deletingDraft ? 'Deleting…' : 'Delete draft'}
+              </button>
+            )}
             <button
               className="button primary"
               type="button"
               disabled={busy || uploadingPdf || fixingPdf}
               onClick={() => void submit()}
             >
-              {busy ? 'Submitting…' : 'Submit for approval'}
+              {busy && !deletingDraft ? 'Submitting…' : 'Submit for approval'}
             </button>
           </div>
         </form>
